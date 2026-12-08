@@ -18,6 +18,7 @@ from custom_components.skylight.auth import (
     ChallengeExpired,
     InvalidVerificationCode,
     LoginChallenge,
+    TermsAcceptanceRequired,
     token_to_dict,
 )
 from custom_components.skylight.const import CONF_DEVICE_FINGERPRINT, CONF_TOKEN, DOMAIN
@@ -257,3 +258,12 @@ async def test_a_refused_password_is_reported(hass: HomeAssistant, mock_client: 
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_updated_terms_are_explained(hass: HomeAssistant, mock_client: AsyncMock) -> None:
+    """The form says to accept Skylight's terms, rather than "invalid authentication"."""
+    with patch(START_LOGIN, new=AsyncMock(side_effect=TermsAcceptanceRequired("terms"))):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "accept_terms"}

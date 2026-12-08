@@ -40,6 +40,7 @@ from .auth import (
     InvalidVerificationCode,
     LoginChallenge,
     SkylightAuth,
+    TermsAcceptanceRequired,
     token_to_dict,
 )
 from .const import (
@@ -118,6 +119,8 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
         self._token = None
         try:
             result = await self._auth.start_login()
+        except TermsAcceptanceRequired:
+            return {"base": "accept_terms"}
         except AuthenticationError:
             return {"base": "invalid_auth"}
         except SKYLIGHT_CONNECTION_ERRORS:
@@ -230,36 +233,13 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the six-digit code Skylight emailed, and finish signing in."""
         errors: dict[str, str] = {}
-        challenge = self._challenge
-        if challenge is None:
+        if self._challenge is None:
             return self.async_abort(reason="code_expired")
 
         if user_input is not None:
-            try:
-                if user_input.get(CONF_RESEND):
-                    await challenge.resend()
-                else:
-                    self._token = await challenge.submit(user_input.get(CONF_CODE) or "")
-            except InvalidVerificationCode:
-                errors[CONF_CODE] = "invalid_code"
-            except ChallengeExpired:
-                # Skylight dropped the half-finished sign-in; it has to begin
-                # again from the password, which mails a new code.
-                self._challenge = None
-                return self.async_abort(reason="code_expired")
-            except AuthenticationError:
-                errors["base"] = "invalid_auth"
-            except SKYLIGHT_CONNECTION_ERRORS:
-                errors["base"] = "cannot_connect"
-            except Exception:
-                _LOGGER.exception("Unexpected error checking the Skylight code")
-                errors["base"] = "unknown"
-            else:
-                if not user_input.get(CONF_RESEND):
-                    self._challenge = None
-                    result, errors = await self._async_finish()
-                    if result is not None:
-                        return result
+            result, errors = await self._async_use_code(self._challenge, user_input)
+            if result is not None:
+                return result
 
         return self.async_show_form(
             step_id="verify",
@@ -267,6 +247,37 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={CONF_USERNAME: self._data[CONF_USERNAME]},
             errors=errors,
         )
+
+    async def _async_use_code(
+        self, challenge: LoginChallenge, user_input: dict[str, Any]
+    ) -> tuple[ConfigFlowResult | None, dict[str, str]]:
+        """Submit the code (or ask for a new one); return the result or the form errors."""
+        resend = bool(user_input.get(CONF_RESEND))
+        errors: dict[str, str] = {}
+        try:
+            if resend:
+                await challenge.resend()
+            else:
+                self._token = await challenge.submit(user_input.get(CONF_CODE) or "")
+        except InvalidVerificationCode:
+            errors = {CONF_CODE: "invalid_code"}
+        except (ChallengeExpired, TermsAcceptanceRequired) as err:
+            # Skylight dropped the half-finished sign-in; it has to begin again
+            # from the password (which mails a new code), or after the terms.
+            self._challenge = None
+            reason = "accept_terms" if isinstance(err, TermsAcceptanceRequired) else "code_expired"
+            return self.async_abort(reason=reason), {}
+        except AuthenticationError:
+            errors = {"base": "invalid_auth"}
+        except SKYLIGHT_CONNECTION_ERRORS:
+            errors = {"base": "cannot_connect"}
+        except Exception:
+            _LOGGER.exception("Unexpected error checking the Skylight code")
+            errors = {"base": "unknown"}
+        if errors or resend:
+            return None, errors
+        self._challenge = None
+        return await self._async_finish()
 
     async def _async_drop_challenge(self) -> None:
         if self._challenge is not None:
