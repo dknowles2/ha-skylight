@@ -285,7 +285,7 @@ class SkylightAuth(PasswordAuth):
         return target.path + (f"?{target.query}" if target.query else "")
 
     async def _get(self, session: aiohttp.ClientSession, url: str) -> tuple[str | None, str]:
-        """GET a page without following redirects: (body, None) or (None, redirect path)."""
+        """GET a page without following redirects: (body, its path) or (None, redirect path)."""
         async with session.get(url, allow_redirects=False, timeout=self._timeout) as resp:
             if resp.status in _REDIRECTS:
                 return None, self._path(resp.headers.get("Location", ""), url)

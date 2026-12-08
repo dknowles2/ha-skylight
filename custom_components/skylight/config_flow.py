@@ -104,7 +104,6 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
         Returns form errors. On success either `_token` is set, or `_challenge`
         is, when Skylight has emailed a code that the `verify` step asks for.
         """
-        await self._async_drop_challenge()
         self._data = {
             CONF_USERNAME: data[CONF_USERNAME],
             CONF_PASSWORD: data[CONF_PASSWORD],
@@ -278,11 +277,6 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, errors
         self._challenge = None
         return await self._async_finish()
-
-    async def _async_drop_challenge(self) -> None:
-        if self._challenge is not None:
-            await self._challenge.close()
-            self._challenge = None
 
     @callback
     def async_remove(self) -> None:
