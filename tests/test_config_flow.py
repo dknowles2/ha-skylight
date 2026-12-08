@@ -21,6 +21,7 @@ from custom_components.skylight.auth import (
     TermsAcceptanceRequired,
     token_to_dict,
 )
+from custom_components.skylight.config_flow import SkylightConfigFlow
 from custom_components.skylight.const import CONF_DEVICE_FINGERPRINT, CONF_TOKEN, DOMAIN
 
 from .conftest import EMAIL, PASSWORD, TOKEN, USER_ID
@@ -267,3 +268,92 @@ async def test_updated_terms_are_explained(hass: HomeAssistant, mock_client: Asy
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "accept_terms"}
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "error"),
+    [
+        (ApiError(503, "Service Unavailable"), "cannot_connect"),
+        (aiohttp.ClientError(), "cannot_connect"),
+        (TimeoutError(), "cannot_connect"),
+        (RuntimeError("boom"), "unknown"),
+    ],
+)
+async def test_sign_in_failures_show_on_the_form(
+    hass: HomeAssistant, mock_client: AsyncMock, side_effect: Exception, error: str
+) -> None:
+    """An outage or a bug at the password step leaves the form up to try again."""
+    with patch(START_LOGIN, new=AsyncMock(side_effect=side_effect)):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": error}
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "error"),
+    [
+        (AuthenticationError("no"), "invalid_auth"),
+        (aiohttp.ClientError(), "cannot_connect"),
+        (RuntimeError("boom"), "unknown"),
+    ],
+)
+async def test_code_step_failures_can_be_retried(
+    hass: HomeAssistant, mock_client: AsyncMock, side_effect: Exception, error: str
+) -> None:
+    """A failure that is not Skylight ending the sign-in keeps the code form up."""
+    challenge = code_challenge(side_effect, TOKEN)
+    with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "verify"
+        assert result["errors"] == {"base": error}
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_updated_terms_after_the_code_abort(
+    hass: HomeAssistant, mock_client: AsyncMock
+) -> None:
+    """Terms that turn up after the code end the flow with the explanation."""
+    challenge = code_challenge(TermsAcceptanceRequired("terms"))
+    with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "accept_terms"
+
+
+async def test_reauth_sign_in_failures_show_on_the_form(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """A refused password at reauth keeps the reauth form up."""
+    mock_config_entry.add_to_hass(hass)
+    with patch(START_LOGIN, new=AsyncMock(side_effect=AuthenticationError("no"))):
+        result = await mock_config_entry.start_reauth_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PASSWORD: "wrong"}
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_the_code_step_needs_a_sign_in_in_progress(hass: HomeAssistant) -> None:
+    """Reached with nothing to finish, the code step ends the flow."""
+    flow = SkylightConfigFlow()
+    flow.hass = hass
+    result = await flow.async_step_verify({"code": "123456"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "code_expired"
