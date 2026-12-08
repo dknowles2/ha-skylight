@@ -16,20 +16,21 @@ from typing import Any
 import probatio
 from homeassistant.components.todo.const import TodoItemStatus, TodoListEntityFeature
 from homeassistant.components.todo.entity import TodoItem, TodoListEntity
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
-from pyskylight.models import ApplyTo, Chore, ListItem, ListItemStatus, SkylightList
+from pyskylight.models import ApplyTo, Chore, ListItem, ListItemStatus, Recipe, SkylightList
 
 from .const import (
     ATTR_RECIPE,
     DOMAIN,
     RECIPE_INGREDIENT_DELAY,
     SERVICE_ADD_RECIPE,
+    SERVICE_GET_RECIPES,
 )
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
 from .entity import SkylightEntity
@@ -72,6 +73,32 @@ async def async_setup_entry(
         {probatio.Required(ATTR_RECIPE): cv.string},
         "async_add_recipe",
     )
+    # Recipes belong to the frame, not to a list, so any of the frame's to-do
+    # entities answers; the target only says which frame.
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_GET_RECIPES,
+        None,
+        "async_get_recipes",
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+def _recipes_response(recipes: list[Recipe]) -> ServiceResponse:
+    """Describe a frame's recipes for an action response, sorted by name.
+
+    `description` is Skylight's one free-text field, holding the ingredients
+    and the method together; there is nothing more structured to give.
+    """
+    return {
+        "recipes": [
+            {
+                "name": recipe.summary or "",
+                "description": recipe.description or "",
+                "draft": bool(recipe.draft),
+            }
+            for recipe in sorted(recipes, key=lambda recipe: (recipe.summary or "").casefold())
+        ]
+    }
 
 
 def _to_todo_item(item: ListItem) -> TodoItem:
@@ -161,6 +188,10 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
                 "delete_item_failed",
                 self.coordinator.client.delete_list_item(self._frame_id, self._list_id, uid),
             )
+
+    async def async_get_recipes(self) -> ServiceResponse:
+        """Return the frame's recipes."""
+        return _recipes_response(self.frame_data.recipes)
 
     async def async_add_recipe(self, recipe: str) -> None:
         """Push a recipe's ingredients onto the grocery list.
@@ -252,8 +283,13 @@ class NoRecipes(SkylightEntity):
 
     The action is registered against the whole to-do platform, so Home Assistant
     will happily aim it at a chore list. Without this, that fails deep inside
-    the service call with no useful message.
+    the service call with no useful message. `get_recipes` still answers here:
+    recipes belong to the frame, so reading them through any of its lists is fine.
     """
+
+    async def async_get_recipes(self) -> ServiceResponse:
+        """Return the frame's recipes."""
+        return _recipes_response(self.frame_data.recipes)
 
     async def async_add_recipe(self, recipe: str) -> None:
         """Explain that ingredients only go on a grocery list."""

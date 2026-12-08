@@ -28,6 +28,7 @@ from custom_components.skylight.const import (
     DOMAIN,
     RECIPE_INGREDIENT_DELAY,
     SERVICE_ADD_RECIPE,
+    SERVICE_GET_RECIPES,
 )
 
 from .conftest import FRAME_ID, setup_integration
@@ -189,3 +190,65 @@ async def test_a_frame_with_no_recipes(
     assert hass.states.get(GROCERY) is not None
     with pytest.raises(HomeAssistantError, match="No Skylight recipe is named"):
         await add_recipe(hass, GROCERY, "Taco Night")
+
+
+async def get_recipes(hass: HomeAssistant, entity_id: str) -> dict:
+    """Call the read action against one to-do entity and return its answer."""
+    response = await hass.services.async_call(
+        DOMAIN,
+        SERVICE_GET_RECIPES,
+        {ATTR_ENTITY_ID: entity_id},
+        blocking=True,
+        return_response=True,
+    )
+    return response[entity_id]
+
+
+async def test_reading_the_recipes(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Every recipe comes back by name, sorted, with the text that holds its ingredients."""
+    await setup_integration(hass, mock_config_entry)
+
+    assert await get_recipes(hass, GROCERY) == {
+        "recipes": [
+            {
+                "name": "Pancakes",
+                "description": "Ingredients:\n- Flour\n- Eggs\n\nInstructions:\n1. Cook.\n",
+                "draft": False,
+            },
+            {
+                "name": "Taco Night",
+                "description": (
+                    "Ingredients:\n- Tortillas\n- Ground beef\n\nInstructions:\n1. Cook.\n"
+                ),
+                "draft": False,
+            },
+        ]
+    }
+    # Reading is answered from the last refresh: no extra call, and nothing added.
+    assert mock_client.get_meal_recipes.await_count == 1
+    mock_client.add_recipe_to_grocery_list.assert_not_awaited()
+
+
+@pytest.mark.parametrize("entity_id", [TO_DO, CHORES])
+async def test_any_list_of_the_frame_answers(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    entity_id: str,
+) -> None:
+    """Recipes belong to the frame, so a chore list or to-do list works as the target too."""
+    await setup_integration(hass, mock_config_entry)
+
+    assert await get_recipes(hass, entity_id) == await get_recipes(hass, GROCERY)
+
+
+async def test_reading_a_frame_with_no_recipes(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """No recipes is an empty answer, not an error."""
+    mock_client.get_meal_recipes.return_value = []
+    await setup_integration(hass, mock_config_entry)
+
+    assert await get_recipes(hass, GROCERY) == {"recipes": []}
