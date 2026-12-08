@@ -42,6 +42,12 @@ CONF_PROFILE_MAP: Final = "profile_map"
 # shared by a relative.
 CONF_FRAMES: Final = "frames"
 
+# Kept in the entry's data since Skylight started emailing a sign-in code: the
+# token, so a restart refreshes it instead of signing in (and asking for a code)
+# again, and a stable device id, so Skylight sees one device across sign-ins.
+CONF_TOKEN: Final = "token"
+CONF_DEVICE_FINGERPRINT: Final = "device_fingerprint"
+
 # Buckets from GET /chores/all that make up "now": overdue, due today, and
 # undated. `future` is left out so the Up for Grabs list matches the scope of
 # the per-profile chore lists.

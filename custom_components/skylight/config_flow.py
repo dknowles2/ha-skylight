@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components.person.const import DOMAIN as PERSON_DOMAIN
 from homeassistant.config_entries import (
+    SOURCE_REAUTH,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -18,6 +20,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     SelectOptionDict,
@@ -28,15 +31,41 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
-from pyskylight import PasswordAuth, Skylight
+from pyskylight import Skylight
 from pyskylight.exceptions import AuthenticationError
+from pyskylight.models import Token
 
-from .const import CONF_FRAMES, CONF_PROFILE_MAP, DOMAIN
+from .auth import (
+    ChallengeExpired,
+    InvalidVerificationCode,
+    LoginChallenge,
+    SkylightAuth,
+    token_to_dict,
+)
+from .const import (
+    CONF_DEVICE_FINGERPRINT,
+    CONF_FRAMES,
+    CONF_PROFILE_MAP,
+    CONF_TOKEN,
+    DOMAIN,
+)
 from .coordinator import SkylightConfigEntry
 from .errors import SKYLIGHT_CONNECTION_ERRORS
 from .profiles import profile_map
 
 _LOGGER = logging.getLogger(__name__)
+
+CONF_CODE = "code"
+CONF_RESEND = "resend"
+
+STEP_VERIFY_DATA_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_CODE): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.TEXT, autocomplete="one-time-code")
+        ),
+        vol.Optional(CONF_RESEND, default=False): BooleanSelector(),
+    }
+)
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
@@ -61,15 +90,55 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the options flow, which maps people to Skylight profiles."""
         return SkylightOptionsFlow()
 
-    async def _async_validate(self, data: Mapping[str, Any]) -> tuple[str | None, dict[str, str]]:
-        """Try the credentials.
+    def __init__(self) -> None:
+        """Start with no sign-in in progress."""
+        self._data: dict[str, Any] = {}
+        self._auth: SkylightAuth | None = None
+        self._token: Token | None = None
+        self._challenge: LoginChallenge | None = None
+
+    async def _async_sign_in(self, data: Mapping[str, Any]) -> dict[str, str]:
+        """Start signing in with the email and password.
+
+        Returns form errors. On success either `_token` is set, or `_challenge`
+        is, when Skylight has emailed a code that the `verify` step asks for.
+        """
+        await self._async_drop_challenge()
+        self._data = {
+            CONF_USERNAME: data[CONF_USERNAME],
+            CONF_PASSWORD: data[CONF_PASSWORD],
+            CONF_DEVICE_FINGERPRINT: data.get(CONF_DEVICE_FINGERPRINT) or str(uuid.uuid4()),
+        }
+        self._auth = SkylightAuth(
+            self._data[CONF_USERNAME],
+            self._data[CONF_PASSWORD],
+            device_fingerprint=self._data[CONF_DEVICE_FINGERPRINT],
+            session=async_get_clientsession(self.hass),
+        )
+        self._token = None
+        try:
+            result = await self._auth.start_login()
+        except AuthenticationError:
+            return {"base": "invalid_auth"}
+        except SKYLIGHT_CONNECTION_ERRORS:
+            return {"base": "cannot_connect"}
+        except Exception:
+            _LOGGER.exception("Unexpected error signing in to Skylight")
+            return {"base": "unknown"}
+        if isinstance(result, LoginChallenge):
+            self._challenge = result
+        else:
+            self._token = result
+        return {}
+
+    async def _async_validate(self) -> tuple[str | None, dict[str, str]]:
+        """Confirm the signed-in account works.
 
         Returns the account's user id and a dict of form errors; exactly one of
         the two is meaningful.
         """
-        session = async_get_clientsession(self.hass)
-        auth = PasswordAuth(data[CONF_USERNAME], data[CONF_PASSWORD], session=session)
-        client = Skylight(auth, session=session)
+        assert self._auth is not None
+        client = Skylight(self._auth, session=async_get_clientsession(self.hass))
         try:
             user = await client.get_user()
         except AuthenticationError:
@@ -81,17 +150,43 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, {"base": "unknown"}
         return user.id, {}
 
+    async def _async_finish(self) -> tuple[ConfigFlowResult | None, dict[str, str]]:
+        """Create or update the entry once signed in; or return the errors."""
+        unique_id, errors = await self._async_validate()
+        if errors:
+            return None, errors
+        data = dict(self._data)
+        if self._token is not None:
+            data[CONF_TOKEN] = token_to_dict(self._token)
+        await self.async_set_unique_id(unique_id)
+        if self.source == SOURCE_REAUTH:
+            # Re-authenticating into a different account would silently
+            # repoint every entity, so require the same one.
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            reauth_entry = self._get_reauth_entry()
+            return self.async_update_reload_and_abort(
+                reauth_entry, data={**reauth_entry.data, **data}
+            ), {}
+        # The account id is stable across email changes, unlike the address
+        # the user typed.
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=data[CONF_USERNAME], data=data), {}
+
+    async def _async_after_sign_in(self) -> tuple[ConfigFlowResult | None, dict[str, str]]:
+        """Go to the code step if Skylight asked for one, else finish."""
+        if self._challenge is not None:
+            return await self.async_step_verify(), {}
+        return await self._async_finish()
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            unique_id, errors = await self._async_validate(user_input)
+            errors = await self._async_sign_in(user_input)
             if not errors:
-                # The account id is stable across email changes, unlike the
-                # address the user typed.
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=user_input[CONF_USERNAME], data=user_input)
+                result, errors = await self._async_after_sign_in()
+                if result is not None:
+                    return result
 
         return self.async_show_form(
             step_id="user",
@@ -106,19 +201,16 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the password again and confirm it works."""
+        """Ask for the password again, then for Skylight's emailed code if it wants one."""
         errors: dict[str, str] = {}
         reauth_entry = self._get_reauth_entry()
 
         if user_input is not None:
-            data = {**reauth_entry.data, **user_input}
-            unique_id, errors = await self._async_validate(data)
+            errors = await self._async_sign_in({**reauth_entry.data, **user_input})
             if not errors:
-                await self.async_set_unique_id(unique_id)
-                # Re-authenticating into a different account would silently
-                # repoint every entity, so require the same one.
-                self._abort_if_unique_id_mismatch(reason="wrong_account")
-                return self.async_update_reload_and_abort(reauth_entry, data=data)
+                result, errors = await self._async_after_sign_in()
+                if result is not None:
+                    return result
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -134,6 +226,59 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={CONF_USERNAME: reauth_entry.data[CONF_USERNAME]},
             errors=errors,
         )
+
+    async def async_step_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the six-digit code Skylight emailed, and finish signing in."""
+        errors: dict[str, str] = {}
+        challenge = self._challenge
+        if challenge is None:
+            return self.async_abort(reason="code_expired")
+
+        if user_input is not None:
+            try:
+                if user_input.get(CONF_RESEND):
+                    await challenge.resend()
+                else:
+                    self._token = await challenge.submit(user_input.get(CONF_CODE) or "")
+            except InvalidVerificationCode:
+                errors[CONF_CODE] = "invalid_code"
+            except ChallengeExpired:
+                # Skylight dropped the half-finished sign-in; it has to begin
+                # again from the password, which mails a new code.
+                self._challenge = None
+                return self.async_abort(reason="code_expired")
+            except AuthenticationError:
+                errors["base"] = "invalid_auth"
+            except SKYLIGHT_CONNECTION_ERRORS:
+                errors["base"] = "cannot_connect"
+            except Exception:
+                _LOGGER.exception("Unexpected error checking the Skylight code")
+                errors["base"] = "unknown"
+            else:
+                if not user_input.get(CONF_RESEND):
+                    self._challenge = None
+                    result, errors = await self._async_finish()
+                    if result is not None:
+                        return result
+
+        return self.async_show_form(
+            step_id="verify",
+            data_schema=STEP_VERIFY_DATA_SCHEMA,
+            description_placeholders={CONF_USERNAME: self._data[CONF_USERNAME]},
+            errors=errors,
+        )
+
+    async def _async_drop_challenge(self) -> None:
+        if self._challenge is not None:
+            await self._challenge.close()
+            self._challenge = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Close a half-finished sign-in when the flow is abandoned."""
+        if self._challenge is not None:
+            self.hass.async_create_task(self._challenge.close())
+            self._challenge = None
 
 
 class SkylightOptionsFlow(OptionsFlow):

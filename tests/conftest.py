@@ -23,6 +23,7 @@ from pyskylight.models import (
     Reward,
     RewardPoint,
     SkylightList,
+    Token,
     User,
 )
 from pytest_homeassistant_custom_component.common import (
@@ -35,6 +36,8 @@ from custom_components.skylight.const import DOMAIN, SCAN_INTERVAL
 USER_ID = "12345"
 EMAIL = "user@example.com"
 PASSWORD = "hunter2"
+#: What a successful sign-in hands back; the flow stores it in the entry.
+TOKEN = Token(access_token="access-1", refresh_token="refresh-1")
 FRAME_ID = "5455113"
 CATEGORY_ID = "77"
 OTHER_CATEGORY_ID = "78"
@@ -475,6 +478,13 @@ def mock_client(
     with (
         patch("custom_components.skylight.Skylight", autospec=True) as init_client,
         patch("custom_components.skylight.config_flow.Skylight", autospec=True) as flow_client,
+        # The sign-in itself is covered against a fake Skylight in test_auth.py;
+        # here it simply succeeds without a code unless a test says otherwise.
+        patch(
+            "custom_components.skylight.config_flow.SkylightAuth.start_login",
+            autospec=True,
+            return_value=TOKEN,
+        ),
     ):
         client = init_client.return_value
         client.get_user.return_value = user

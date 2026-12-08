@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
@@ -15,9 +15,15 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
 )
 
-from custom_components.skylight.const import DOMAIN, TOLERATED_FAILURES
+from custom_components.skylight.auth import SkylightAuth, token_to_dict
+from custom_components.skylight.const import (
+    CONF_DEVICE_FINGERPRINT,
+    CONF_TOKEN,
+    DOMAIN,
+    TOLERATED_FAILURES,
+)
 
-from .conftest import FRAME_ID, SECOND_FRAME_ID, async_poll, setup_integration
+from .conftest import FRAME_ID, SECOND_FRAME_ID, TOKEN, async_poll, setup_integration
 
 
 async def test_setup_and_unload(
@@ -380,3 +386,49 @@ async def test_the_calendar_survives_a_vanished_frame(
     assert entity.event is None
     # Falls back to Home Assistant's own timezone rather than raising.
     assert entity._timezone
+
+
+async def test_the_stored_token_is_used_and_new_ones_are_kept(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """A restart starts from the stored token, and each refreshed one is stored.
+
+    Storing it changes the entry's data, which must not reload the integration:
+    that would rebuild every entity each time the token is refreshed.
+    """
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={**mock_config_entry.data, CONF_TOKEN: token_to_dict(TOKEN)},
+    )
+    with patch(
+        "custom_components.skylight.SkylightAuth", autospec=True, wraps=SkylightAuth
+    ) as auth_class:
+        await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+
+    kwargs = auth_class.call_args.kwargs
+    assert kwargs["token"] == TOKEN
+    # Entries from before the emailed code get a device id on their first start.
+    assert kwargs["device_fingerprint"] == mock_config_entry.data[CONF_DEVICE_FINGERPRINT]
+
+    coordinator = mock_config_entry.runtime_data
+    refreshed = TOKEN.__class__(access_token="access-2", refresh_token="refresh-2")
+    with patch.object(hass.config_entries, "async_reload") as reload:
+        kwargs["on_token"](refreshed)
+        await hass.async_block_till_done()
+    assert mock_config_entry.data[CONF_TOKEN] == token_to_dict(refreshed)
+    reload.assert_not_called()
+    assert mock_config_entry.runtime_data is coordinator
+
+
+async def test_changing_the_options_still_reloads(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """The guard against token-only updates leaves real option changes alone."""
+    await setup_integration(hass, mock_config_entry)
+    with patch.object(hass.config_entries, "async_reload") as reload:
+        hass.config_entries.async_update_entry(mock_config_entry, options={"frames": [FRAME_ID]})
+        await hass.async_block_till_done()
+    reload.assert_called_once_with(mock_config_entry.entry_id)
