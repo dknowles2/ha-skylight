@@ -65,6 +65,7 @@ DEVICE_PARAMS = {
 _SIGNED_IN = "/auth/session/success"
 _SIGN_IN_FORM = "/auth/session/new"
 _CHALLENGE = "/auth/mfa_challenge"
+_TERMS = "/auth/terms_acceptance"
 _REDIRECTS = (301, 302, 303, 307, 308)
 _HTTP_ERROR = 400
 _INPUT_RE = re.compile(r"<input\b[^>]*>", re.IGNORECASE)
@@ -80,6 +81,10 @@ class VerificationRequired(AuthenticationError):
 
 class InvalidVerificationCode(AuthenticationError):
     """Skylight refused the code; the challenge is still open for another try."""
+
+
+class TermsAcceptanceRequired(AuthenticationError):
+    """Skylight wants the account holder to accept updated terms in its app first."""
 
 
 class ChallengeExpired(AuthenticationError):
@@ -251,6 +256,13 @@ class SkylightAuth(PasswordAuth):
                 form = await self._load_form(session, urljoin(f"{self._base_url}/", path))
                 handed_over = True
                 return LoginChallenge(self, session, form)
+            if step is not None and step.startswith(_TERMS):
+                # Seen live on 2026-12-08: updated terms block every sign-in,
+                # headless or not, until someone accepts them in a browser.
+                raise TermsAcceptanceRequired(
+                    "Skylight wants updated terms accepted; sign in at"
+                    " app.ourskylight.com, accept them, then re-authenticate"
+                )
             if path is None and _PASSWORD_FIELD_RE.search(body or ""):
                 # The form re-rendered rather than redirecting: still a refusal.
                 raise AuthenticationError("Skylight rejected the email or password")
@@ -400,6 +412,12 @@ class LoginChallenge:
         if step is not None and step.startswith(_SIGN_IN_FORM):
             await self.close()
             raise ChallengeExpired("Skylight ended the sign-in before the code was accepted")
+        if step is not None and step.startswith(_TERMS):
+            await self.close()
+            raise TermsAcceptanceRequired(
+                "Skylight wants updated terms accepted; sign in at app.ourskylight.com,"
+                " accept them, then re-authenticate"
+            )
         if step is None:
             if status >= _HTTP_ERROR:
                 raise ApiError(status, f"{_CHALLENGE} returned HTTP {status}")

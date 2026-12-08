@@ -29,6 +29,7 @@ from custom_components.skylight.auth import (
     InvalidVerificationCode,
     LoginChallenge,
     SkylightAuth,
+    TermsAcceptanceRequired,
     VerificationRequired,
     token_from_dict,
     token_to_dict,
@@ -47,6 +48,7 @@ class FakeSkylight:
     wants_code: bool = False
     success_query: str = ""
     password_status: int | None = None
+    wants_terms: bool = False
     emails_sent: int = 0
     wrong_codes: int = 0
     form_round: int = 0
@@ -103,6 +105,8 @@ class FakeSkylight:
             return web.Response(status=422, text="InvalidAuthenticityToken")
         if form.get("email") != EMAIL or form.get("password") != PASSWORD:
             return self._redirect("/auth/session/new")
+        if self.wants_terms:
+            return self._redirect("/auth/terms_acceptance/new")
         if self.wants_code:
             self.pending.add(sid)
             return self._redirect("/auth/mfa_challenge/start")
@@ -426,3 +430,18 @@ async def test_an_outage_is_not_reported_as_a_wrong_password(
     with pytest.raises(ApiError) as err:
         await make_auth(base_url, session).start_login()
     assert not isinstance(err.value, AuthenticationError)
+
+
+async def test_updated_terms_are_named_not_mistaken_for_a_wrong_password(
+    skylight: FakeSkylight, base_url: str, session: aiohttp.ClientSession
+) -> None:
+    """Skylight's terms page blocks every sign-in until accepted in a browser."""
+    skylight.wants_terms = True
+    for interactive in (True, False):
+        auth = make_auth(base_url, session)
+        with pytest.raises(TermsAcceptanceRequired):
+            if interactive:
+                await auth.start_login()
+            else:
+                await auth.access_token()
+    assert skylight.emails_sent == 0

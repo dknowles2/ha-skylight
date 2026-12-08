@@ -39,13 +39,15 @@
       "cannot_connect": "Failed to connect",
       "invalid_auth": "Invalid authentication",
       "unknown": "Unexpected error",
-      "invalid_code": "Skylight didn't accept that code. Check the latest email and try again."
+      "invalid_code": "Skylight didn't accept that code. Check the latest email and try again.",
+      "accept_terms": "Skylight wants you to accept its updated terms first. Sign in at app.ourskylight.com in a browser, accept them, then try again."
     },
     "abort": {
       "already_configured": "This Skylight account is already set up.",
       "reauth_successful": "Re-authentication was successful",
       "wrong_account": "The credentials belong to a different Skylight account. Use the account this entry was set up with.",
-      "code_expired": "Skylight ended the sign-in before the code was entered. Start again to get a new code."
+      "code_expired": "Skylight ended the sign-in before the code was entered. Start again to get a new code.",
+      "accept_terms": "Skylight wants you to accept its updated terms first. Sign in at app.ourskylight.com in a browser, accept them, then try again."
     }
   },
   "entity": {
