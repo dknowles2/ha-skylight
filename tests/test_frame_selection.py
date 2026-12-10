@@ -167,7 +167,9 @@ async def test_an_excluded_frame_leaves_nothing_behind(
     """
     mock_client.get_frames.return_value = two_frames
     await setup_integration(hass, mock_config_entry)
-    assert device_registry.async_get_device(identifiers={(DOMAIN, SECOND_FRAME_ID)})
+    assert device_registry.async_get_device_by_identifier(
+        (DOMAIN, SECOND_FRAME_ID), mock_config_entry.entry_id
+    )
 
     result = await open_frames(hass, mock_config_entry)
     await hass.config_entries.options.async_configure(
@@ -175,8 +177,15 @@ async def test_an_excluded_frame_leaves_nothing_behind(
     )
     await hass.async_block_till_done()
 
-    assert device_registry.async_get_device(identifiers={(DOMAIN, SECOND_FRAME_ID)}) is None
-    assert device_registry.async_get_device(identifiers={(DOMAIN, FRAME_ID)})
+    assert (
+        device_registry.async_get_device_by_identifier(
+            (DOMAIN, SECOND_FRAME_ID), mock_config_entry.entry_id
+        )
+        is None
+    )
+    assert device_registry.async_get_device_by_identifier(
+        (DOMAIN, FRAME_ID), mock_config_entry.entry_id
+    )
     assert not [
         entry
         for entry in er.async_entries_for_config_entry(entity_registry, mock_config_entry.entry_id)
@@ -191,14 +200,17 @@ async def test_a_display_goes_with_its_frame(
     two_frames: list[Frame],
     device_registry: dr.DeviceRegistry,
 ) -> None:
-    """Displays hang off the frame by `via_device` and belong to nothing without it."""
+    """Displays hang off the frame by `via_device_id` and belong to nothing without it."""
     mock_client.get_frames.return_value = two_frames
     await setup_integration(hass, mock_config_entry)
-    frame = device_registry.async_get_device(identifiers={(DOMAIN, SECOND_FRAME_ID)})
+    frame = device_registry.async_get_device_by_identifier(
+        (DOMAIN, SECOND_FRAME_ID), mock_config_entry.entry_id
+    )
+    assert frame is not None
     display = device_registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
         identifiers={(DOMAIN, "device_9999")},
-        via_device=(DOMAIN, SECOND_FRAME_ID),
+        via_device_id=frame.id,
     )
     assert display.via_device_id == frame.id
 
@@ -208,7 +220,12 @@ async def test_a_display_goes_with_its_frame(
     )
     await hass.async_block_till_done()
 
-    assert device_registry.async_get_device(identifiers={(DOMAIN, "device_9999")}) is None
+    assert (
+        device_registry.async_get_device_by_identifier(
+            (DOMAIN, "device_9999"), mock_config_entry.entry_id
+        )
+        is None
+    )
 
 
 async def test_the_form_with_no_frames_at_all(

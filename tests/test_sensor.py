@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import probatio
 import pytest
-import voluptuous as vol
 from homeassistant.components.sensor import SensorStateClass
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
@@ -240,7 +240,7 @@ async def test_a_change_of_zero_or_less_is_rejected(
     """Skylight answers 422 to a change of zero, so the schema stops it first."""
     await setup_integration(hass, mock_config_entry)
 
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         await hass.services.async_call(
             DOMAIN, service, {ATTR_ENTITY_ID: POINTS, ATTR_POINTS: points}, blocking=True
         )

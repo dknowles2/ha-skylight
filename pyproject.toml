@@ -23,7 +23,7 @@ dev = [
     "pyskylight==0.6.0",
     "pytest>=8.0",
     "pytest-cov>=5.0",
-    "pytest-homeassistant-custom-component==0.13.354",
+    "pytest-homeassistant-custom-component==0.13.375",
     # Already pulled in transitively by pytest-homeassistant-custom-component;
     # listed directly because the suite now depends on it for real — see the
     # [tool.pytest.ini_options] timeout setting below.

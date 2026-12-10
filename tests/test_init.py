@@ -41,7 +41,9 @@ async def test_device_registered_per_frame(
     """Each frame becomes one device."""
     await setup_integration(hass, mock_config_entry)
 
-    device = device_registry.async_get_device(identifiers={(DOMAIN, FRAME_ID)})
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, FRAME_ID), mock_config_entry.entry_id
+    )
     assert device is not None
     assert device.manufacturer == "Skylight"
     assert device.name == "Kitchen"
