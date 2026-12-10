@@ -7,10 +7,17 @@
     "lovelace",
     "person"
   ],
+  "categories": [
+    "productivity_information.calendars_todos",
+    "productivity_information.shopping_groceries"
+  ],
   "codeowners": [
     "@dknowles2"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [],
   "documentation": "https://github.com/dknowles2/ha-skylight",
   "integration_type": "hub",

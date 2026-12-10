@@ -18,12 +18,16 @@ Not exposed on purpose: Skylight's task box, which holds unscheduled task templa
 than things that can be completed, and nudges — the spoken reminders, which a calendar
 display accepts and never plays. See [docs/architecture.md](docs/architecture.md).
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS
+### Marketplace / HACS
 
-Add `https://github.com/dknowles2/ha-skylight` as a custom repository of type
-*Integration*, install **Skylight**, and restart Home Assistant.
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dknowles2&repository=ha-skylight&category=integration)
+
+Or manually add `https://github.com/dknowles2/ha-skylight` as a custom repository of type
+*Integration* in **Settings → Marketplace** (Home Assistant 2026.11+) or **HACS**, install
+**Skylight**, and restart Home Assistant if prompted.
 
 ### Manual
 
@@ -34,10 +38,13 @@ release](https://github.com/dknowles2/ha-skylight/releases/latest), unpack it in
 Copying the folder out of a git checkout also works, but its `manifest.json` carries a
 `0000.0.0` placeholder — the real version is stamped in when a release is built — so Home
 Assistant would report a version that tells you nothing.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
-**Settings → Devices & Services → Add Integration → Skylight**, then sign in with the
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=skylight)
+
+Or go to **Settings → Devices & Services → Add Integration → Skylight**, then sign in with the
 email and password you use for the Skylight app.
 
 The integration signs in through Skylight's OAuth flow and stores your credentials in the
