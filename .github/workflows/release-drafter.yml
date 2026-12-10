@@ -6,6 +6,10 @@ name: Release Drafter
 on:
   push:
     branches: [main]
+  # Roll the draft version over on the 1st of each month even if nothing merges.
+  schedule:
+    - cron: "5 6 1 * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +21,20 @@ jobs:
       contents: write # the draft release is a write
       pull-requests: read # to categorise merged PRs
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # need all tags for scripts/next_version.py
+
+      - name: Compute CalVer version
+        id: calver
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/next_version.py)"
+          echo "Drafting as: v${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
       - uses: release-drafter/release-drafter@v7.11.0
+        with:
+          version: ${{ steps.calver.outputs.version }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
