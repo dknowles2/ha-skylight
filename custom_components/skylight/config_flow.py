@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
+import probatio
 from homeassistant.components.person.const import DOMAIN as PERSON_DOMAIN
 from homeassistant.config_entries import (
     ConfigFlow,
@@ -38,12 +38,12 @@ from .profiles import profile_map
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
+STEP_USER_DATA_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_USERNAME): TextSelector(
+        probatio.Required(CONF_USERNAME): TextSelector(
             TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
         ),
-        vol.Required(CONF_PASSWORD): TextSelector(
+        probatio.Required(CONF_PASSWORD): TextSelector(
             TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
         ),
     }
@@ -122,9 +122,9 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_PASSWORD): TextSelector(
+                    probatio.Required(CONF_PASSWORD): TextSelector(
                         TextSelectorConfig(
                             type=TextSelectorType.PASSWORD, autocomplete="current-password"
                         )
@@ -199,9 +199,9 @@ class SkylightOptionsFlow(OptionsFlow):
 
         return self.async_show_form(
             step_id="frames",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_FRAMES,
                         description={
                             "suggested_value": entry.options.get(CONF_FRAMES) or list(frames)
@@ -253,9 +253,9 @@ class SkylightOptionsFlow(OptionsFlow):
         current = profile_map(entry)
         return self.async_show_form(
             step_id="profiles",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Optional(
+                    probatio.Optional(
                         label,
                         description={"suggested_value": current.get(category_id)},
                     ): EntitySelector(EntitySelectorConfig(domain=PERSON_DOMAIN))

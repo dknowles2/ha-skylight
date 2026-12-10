@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-import voluptuous as vol
+import probatio
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -226,8 +226,8 @@ async def async_setup_entry(
     # Both are registered against the reward point sensor, which is the only
     # entity that already knows the frame and the profile being credited.
     platform = entity_platform.async_get_current_platform()
-    points_schema: dict[str | vol.Marker, Any] = {
-        vol.Required(ATTR_POINTS): vol.All(cv.positive_int, vol.Range(min=1))
+    points_schema: dict[str | probatio.Marker, Any] = {
+        probatio.Required(ATTR_POINTS): probatio.All(cv.positive_int, probatio.Range(min=1))
     }
     platform.async_register_entity_service(
         SERVICE_AWARD_POINTS, points_schema, "async_award_points"

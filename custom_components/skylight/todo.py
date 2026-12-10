@@ -13,9 +13,9 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Any
 
-import voluptuous as vol
-from homeassistant.components.todo import TodoItem, TodoListEntity
+import probatio
 from homeassistant.components.todo.const import TodoItemStatus, TodoListEntityFeature
+from homeassistant.components.todo.entity import TodoItem, TodoListEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -69,7 +69,7 @@ async def async_setup_entry(
     # says which frame they mean.
     entity_platform.async_get_current_platform().async_register_entity_service(
         SERVICE_ADD_RECIPE,
-        {vol.Required(ATTR_RECIPE): cv.string},
+        {probatio.Required(ATTR_RECIPE): cv.string},
         "async_add_recipe",
     )
 

@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any, TypeVar
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from pyskylight.models import Device
@@ -114,7 +115,7 @@ class SkylightDeviceEntity(SkylightEntity):
 
     A frame can hold more than one device — a kitchen display and a bedroom one,
     say — each with its own name, alarms, and nightlight. They are modelled as
-    Home Assistant devices linked to the frame with `via_device`, so a
+    Home Assistant devices linked to the frame with `via_device_id`, so a
     multi-device household is represented correctly rather than being flattened
     onto the frame.
 
@@ -132,10 +133,19 @@ class SkylightDeviceEntity(SkylightEntity):
         """Initialize the entity."""
         super().__init__(coordinator, frame_id)
         self._device_id = device_id
+        frame = self.frame_data.frame
+        frame_device = dr.async_get(coordinator.hass).async_get_or_create(
+            config_entry_id=coordinator.config_entry.entry_id,
+            identifiers={(DOMAIN, frame_id)},
+            manufacturer=MANUFACTURER,
+            name=frame.name or frame.household_name,
+            model=self.frame_data.hardware_model,
+            configuration_url="https://app.ourskylight.com",
+        )
         device = self.device
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"device_{device_id}")},
-            via_device=(DOMAIN, frame_id),
+            via_device_id=frame_device.id,
             manufacturer=MANUFACTURER,
             name=device.name,
             model=self.frame_data.hardware_model,
