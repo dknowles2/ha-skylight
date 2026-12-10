@@ -41,8 +41,12 @@ async def test_device_is_linked_to_its_frame(
     """The hardware is its own device, hanging off the frame."""
     await setup_integration(hass, mock_config_entry)
 
-    frame = device_registry.async_get_device(identifiers={(DOMAIN, FRAME_ID)})
-    device = device_registry.async_get_device(identifiers={(DOMAIN, f"device_{DEVICE_ID}")})
+    frame = device_registry.async_get_device_by_identifier(
+        (DOMAIN, FRAME_ID), mock_config_entry.entry_id
+    )
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, f"device_{DEVICE_ID}"), mock_config_entry.entry_id
+    )
     assert frame is not None
     assert device is not None
     assert device.name == "Kitchen Calendar"
@@ -61,7 +65,9 @@ async def test_hardware_model_comes_from_the_detail_endpoint(
     """The model is only on GET /frames/{id}, and is fetched once, not per poll."""
     await setup_integration(hass, mock_config_entry)
 
-    device = device_registry.async_get_device(identifiers={(DOMAIN, f"device_{DEVICE_ID}")})
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, f"device_{DEVICE_ID}"), mock_config_entry.entry_id
+    )
     assert device.model == "15-CAL-2.0"
     assert mock_client.get_frame.await_count == 1
 
@@ -211,9 +217,13 @@ async def test_multiple_devices_on_one_frame(
     mock_client.get_devices.return_value = [*devices, bedroom]
     await setup_integration(hass, mock_config_entry)
 
-    frame = device_registry.async_get_device(identifiers={(DOMAIN, FRAME_ID)})
+    frame = device_registry.async_get_device_by_identifier(
+        (DOMAIN, FRAME_ID), mock_config_entry.entry_id
+    )
     for device_id in (DEVICE_ID, "5759924"):
-        entry = device_registry.async_get_device(identifiers={(DOMAIN, f"device_{device_id}")})
+        entry = device_registry.async_get_device_by_identifier(
+            (DOMAIN, f"device_{device_id}"), mock_config_entry.entry_id
+        )
         assert entry is not None
         assert entry.via_device_id == frame.id
 

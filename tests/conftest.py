@@ -29,6 +29,8 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from syrupy.assertion import SnapshotAssertion
 
 from custom_components.skylight.const import DOMAIN, SCAN_INTERVAL
 
@@ -44,6 +46,16 @@ DEVICE_ID = "5759923"
 BUDDY_ID = "5759925"
 LIST_ID = "7248050"
 OTHER_LIST_ID = "7248051"
+
+
+@pytest.fixture
+def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
+    """Return snapshot assertion fixture with the Home Assistant extension.
+
+    Re-declared here so it always wins over syrupy's own `snapshot` fixture
+    regardless of entry-point load order across filesystems.
+    """
+    return snapshot.use_extension(HomeAssistantSnapshotExtension)
 
 
 @pytest.fixture
