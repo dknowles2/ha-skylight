@@ -230,6 +230,26 @@ grocery list, whatever list you target — verified against a frame with two sho
 lists, where the second stayed empty. Targeting anything else is refused with a message
 naming the list Skylight will actually use, rather than quietly filling the wrong one.
 
+To see which recipes exist, `skylight.get_recipes` returns them all, sorted by name: each
+one's `name`, its `description` (the ingredients and method, exactly as written in the app)
+and whether it is still a `draft`. Recipes belong to the frame, so any of its to-do lists
+will do as the target:
+
+```yaml
+actions:
+  - action: skylight.get_recipes
+    target:
+      entity_id: todo.the_knowles_grocery_list
+    response_variable: meal_planner
+  - action: notify.mobile_app_phone
+    data:
+      message: >-
+        {{ meal_planner['todo.the_knowles_grocery_list'].recipes
+           | map(attribute='name') | join(', ') }}
+```
+
+It answers from the last poll rather than asking Skylight again.
+
 ## Up for Grabs chores
 
 Skylight lets a chore sit unassigned until somebody claims it. Those live on their own

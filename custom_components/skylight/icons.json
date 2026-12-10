@@ -114,6 +114,7 @@
     "redeem_reward": "mdi:gift-open-outline",
     "award_points": "mdi:star-plus-outline",
     "deduct_points": "mdi:star-minus-outline",
-    "add_recipe": "mdi:chef-hat"
+    "add_recipe": "mdi:chef-hat",
+    "get_recipes": "mdi:book-open-variant"
   }
 }

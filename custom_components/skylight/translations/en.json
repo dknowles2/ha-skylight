@@ -306,6 +306,10 @@
           "description": "The recipe's name, as it appears in the Skylight app."
         }
       }
+    },
+    "get_recipes": {
+      "name": "Get recipes",
+      "description": "Returns the recipes saved on the frame's meal planner: each one's name and its text, which holds the ingredients and the method. Target any of the frame's to-do lists; recipes belong to the frame."
     }
   }
 }

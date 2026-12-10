@@ -45,3 +45,9 @@ add_recipe:
       example: Taco Night
       selector:
         text:
+
+get_recipes:
+  target:
+    entity:
+      integration: skylight
+      domain: todo

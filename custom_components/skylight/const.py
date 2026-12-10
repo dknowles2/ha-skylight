@@ -25,6 +25,10 @@ ATTR_POINTS: Final = "points"
 SERVICE_ADD_RECIPE: Final = "add_recipe"
 ATTR_RECIPE: Final = "recipe"
 
+# Reading the frame's recipes back. They are polled already (add_recipe needs
+# them to resolve a name), so this answers from the coordinator, not the API.
+SERVICE_GET_RECIPES: Final = "get_recipes"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh
