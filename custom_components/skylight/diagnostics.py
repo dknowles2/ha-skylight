@@ -8,10 +8,13 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_DEVICE_FINGERPRINT, CONF_TOKEN
 from .coordinator import SkylightConfigEntry
 
 # Redacted from the config entry: the credentials themselves.
-TO_REDACT_CONFIG = {CONF_USERNAME, CONF_PASSWORD}
+# The token signs in as the account, and the device id is what Skylight
+# recognises this installation by; neither belongs in a pasted bug report.
+TO_REDACT_CONFIG = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKEN, CONF_DEVICE_FINGERPRINT}
 
 # Redacted from API payloads: anything identifying a real person or granting
 # access to the account. `share_token` in particular is a working invite.

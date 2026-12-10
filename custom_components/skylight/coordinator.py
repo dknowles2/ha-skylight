@@ -207,6 +207,9 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
             update_interval=SCAN_INTERVAL,
         )
         self.client = client
+        # What the options were when this entry was set up: the update listener
+        # reloads only when they change, not when a refreshed token is stored.
+        self.options_at_setup = dict(config_entry.options)
         # Every frame the account owns, whether or not it is one the user chose
         # to expose: the options flow has to offer an excluded frame back, and
         # a frame filtered out here never reaches `data`.

@@ -6,14 +6,18 @@ talks to the same cloud API the Skylight apps use, via the `pyskylight` library.
 
 from __future__ import annotations
 
+import uuid
+
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from pyskylight import PasswordAuth, Skylight
+from pyskylight import Skylight
+from pyskylight.models import Token
 
-from .const import CONF_FRAMES, DOMAIN
+from .auth import SkylightAuth, token_from_dict, token_to_dict
+from .const import CONF_DEVICE_FINGERPRINT, CONF_FRAMES, CONF_TOKEN, DOMAIN
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
 from .frontend import async_register_card, async_remove_resources
 
@@ -33,9 +37,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkylightConfigEntry) -> 
     """Set up Skylight from a config entry."""
     await async_register_card(hass)
     session = async_get_clientsession(hass)
-    auth = PasswordAuth(
+    if CONF_DEVICE_FINGERPRINT not in entry.data:
+        # Entries made before the emailed code existed have no device id yet.
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_DEVICE_FINGERPRINT: str(uuid.uuid4())}
+        )
+
+    @callback
+    def _store_token(token: Token) -> None:
+        # Skylight rotates the refresh token, so every new token is stored; a
+        # stale one would force a fresh sign-in, and with it an emailed code.
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_TOKEN: token_to_dict(token)}
+        )
+
+    auth = SkylightAuth(
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
+        device_fingerprint=entry.data[CONF_DEVICE_FINGERPRINT],
+        token=token_from_dict(entry.data.get(CONF_TOKEN)),
+        on_token=_store_token,
         session=session,
     )
     client = Skylight(auth, session=session)
@@ -59,7 +80,14 @@ async def _async_options_updated(hass: HomeAssistant, entry: SkylightConfigEntry
     a reload can do. The profile mapping is read live and would not need this,
     but a reload is cheap and one listener is easier to reason about than two
     paths.
+
+    Only the options count. The entry's data changes every time a new Skylight
+    token is stored, and reloading for that would rebuild every entity each time
+    the token is refreshed.
     """
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is not None and dict(entry.options) == coordinator.options_at_setup:
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 

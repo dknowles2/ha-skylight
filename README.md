@@ -40,9 +40,20 @@ Assistant would report a version that tells you nothing.
 **Settings → Devices & Services → Add Integration → Skylight**, then sign in with the
 email and password you use for the Skylight app.
 
-The integration signs in through Skylight's OAuth flow and stores your credentials in the
-config entry so it can renew the session unattended. If the password changes, Home
-Assistant raises a re-authentication prompt rather than failing quietly.
+The integration signs in through Skylight's OAuth flow and stores your credentials and the
+session it gets back in the config entry, so it can renew the session unattended and a
+restart does not sign in again. If the password changes, Home Assistant raises a
+re-authentication prompt rather than failing quietly.
+
+**Skylight may email you a code.** Since November 2026 Skylight can follow the password with
+a six-digit code sent to the account's email. When it does, the setup (or
+re-authentication) form asks for it, and can ask Skylight for a new one. The code is only
+ever requested while you are at that form: if the stored session stops working in the
+background, the integration asks you to re-authenticate instead of setting off an email.
+
+If Skylight wants its updated terms accepted, signing in is blocked until you do. The form
+says so; sign in at [app.ourskylight.com](https://app.ourskylight.com), accept them, and
+try again.
 
 ## What you get
 
