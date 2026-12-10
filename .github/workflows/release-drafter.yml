@@ -17,6 +17,6 @@ jobs:
       contents: write # the draft release is a write
       pull-requests: read # to categorise merged PRs
     steps:
-      - uses: release-drafter/release-drafter@v7.7.0
+      - uses: release-drafter/release-drafter@v7.11.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
