@@ -35,19 +35,21 @@ Nothing is committed, and nothing touches `main`.
 
 ## How the notes are written
 
-After Release Drafter updates the draft, `scripts/friendly_notes.py` gives the titles and
-descriptions of the pull requests in it to Claude Code and puts the result in the draft. A
-clear pull request description is what makes for a clear release note.
+Release Drafter works out which pull requests are in the release, in dry-run mode, so it saves
+nothing itself. `scripts/friendly_notes.py` gives their titles and descriptions to Claude Code
+and saves the draft once, with the finished notes. A clear pull request description is what
+makes for a clear release note.
 
 This happens on every merge, and once a day for Dependabot's pull requests: those are merged
 with `GITHUB_TOKEN`, and GitHub does not run workflows for that. If the list has not changed
-since the last run, the notes are left as they are.
+since the last run, the notes are left as they are. If you publish or edit the draft while a
+run is under way, the run saves nothing.
 
 It runs on a Claude subscription, through a `CLAUDE_CODE_OAUTH_TOKEN` repository secret made
 with `claude setup-token`. The token lasts a year. Without one, or if the request fails, the
-draft keeps Release Drafter's plain list and the workflow run carries a warning or an error
-annotation. To try again, or to have unchanged notes written afresh, run the **Release
-Drafter** workflow by hand.
+workflow run fails and the draft keeps the notes it had, so it may be missing the latest
+merges. If it had none, it gets Release Drafter's plain list. To try again, or to have
+unchanged notes written afresh, run the **Release Drafter** workflow by hand.
 
 ## Why the version is not in the repository
 
