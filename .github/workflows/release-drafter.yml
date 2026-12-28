@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# One at a time, so a slow rewrite cannot land on top of a newer draft.
+# One at a time, so two runs never write the draft at once.
 concurrency:
   group: ${{ github.workflow }}
 
@@ -40,45 +40,27 @@ jobs:
           echo "Drafting as: v${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Keep a copy of the current notes
-        # Release Drafter is about to overwrite them with its plain list.
-        id: previous
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          delimiter="$(uuidgen)"
-          {
-            echo "body<<$delimiter"
-            gh api "repos/$GITHUB_REPOSITORY/releases" --jq 'map(select(.draft))[0].body // ""'
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
-
       - uses: release-drafter/release-drafter@v8.0.0
         id: drafter
         with:
           version: ${{ steps.calver.outputs.version }}
+          # It only works out the list. Saving that and then rewriting it would
+          # leave the plain list in the draft whenever the rewrite failed.
+          dry-run: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Rewrite the notes for people
-        # The draft already holds Release Drafter's plain list, so if this fails
-        # the notes are merely dull. It is not worth a red build on main.
-        continue-on-error: true
-        shell: bash # for pipefail
+      - name: Install Claude Code
+        run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.352
+
+      - name: Write the notes and save the draft
         env:
           # Made with `claude setup-token`; usage counts against the subscription.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           RAW_NOTES: ${{ steps.drafter.outputs.body }}
-          RELEASE_ID: ${{ steps.drafter.outputs.id }}
+          RELEASE_NAME: ${{ steps.drafter.outputs.name }}
+          RELEASE_TAG: ${{ steps.drafter.outputs.tag_name }}
           # Running the workflow by hand asks for a fresh rewrite.
-          PREVIOUS_NOTES: ${{ github.event_name != 'workflow_dispatch' && steps.previous.outputs.body || '' }}
-        run: |
-          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set, so the draft keeps the plain list"
-            exit 0
-          fi
-          npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.352
-          python3 scripts/friendly_notes.py > "$RUNNER_TEMP/notes.md"
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
-            -F body=@"$RUNNER_TEMP/notes.md" --silent
+          FRESH: ${{ github.event_name == 'workflow_dispatch' && '--fresh' || '' }}
+        run: python3 scripts/friendly_notes.py $FRESH

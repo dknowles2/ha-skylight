@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -209,15 +210,11 @@ def test_friendly_notes_drops_bot_descriptions(
     assert friendly_notes.fetch_pull_request(97)["description"] == description
 
 
-def test_friendly_notes_leaves_an_empty_draft_alone(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The monthly rollover can run with nothing merged, and should cost nothing."""
-    monkeypatch.setenv("RAW_NOTES", "* No changes")
+def test_friendly_notes_does_not_ask_about_an_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The daily run often has nothing merged, and should cost nothing."""
     monkeypatch.setattr(friendly_notes, "ask_claude", lambda _: pytest.fail("asked Claude"))
 
-    assert friendly_notes.main() == 0
-    assert capsys.readouterr().out == "* No changes\n"
+    assert friendly_notes.write_notes("* No changes", "") == "* No changes"
 
 
 def test_friendly_notes_are_kept_while_the_list_is_unchanged() -> None:
@@ -253,5 +250,126 @@ def test_friendly_notes_never_publishes_a_failure(
         lambda *args, **_: subprocess.CompletedProcess(args, returncode, stdout, "stderr"),
     )
 
-    with pytest.raises(SystemExit, match="Claude"):
+    with pytest.raises(friendly_notes.NotesError, match="Claude"):
         friendly_notes.ask_claude([])
+
+
+class _GitHub:
+    """Stands in for `gh`: the releases there are, and what was saved."""
+
+    def __init__(self, *releases: dict[str, Any]) -> None:
+        self.releases = list(releases)
+        self.saved: list[tuple[str, str, dict[str, Any]]] = []
+
+    def run(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "--input" in command:
+            path = command[command.index("--input") - 1]
+            method = command[command.index("--method") + 1]
+            self.saved.append((method, path, json.loads(kwargs["input"])))
+            return subprocess.CompletedProcess(command, 0, "")
+        return subprocess.CompletedProcess(command, 0, json.dumps(self.releases))
+
+
+def _release(body: str, **changes: Any) -> dict[str, Any]:
+    release = {"id": 7, "draft": True, "tag_name": "v2026.12.0", "name": "v2026.12.0"}
+    return {**release, "body": body, **changes}
+
+
+@pytest.fixture(name="github")
+def _github(monkeypatch: pytest.MonkeyPatch) -> _GitHub:
+    github = _GitHub()
+    monkeypatch.setattr(friendly_notes.subprocess, "run", github.run)
+    monkeypatch.setattr(friendly_notes, "fetch_pull_request", lambda number: {"number": number})
+    monkeypatch.setattr(friendly_notes, "ask_claude", lambda _: "Fresh notes.")
+    monkeypatch.setenv("RAW_NOTES", RAW_NOTES)
+    monkeypatch.setenv("RELEASE_NAME", "v2027.1.0")
+    monkeypatch.setenv("RELEASE_TAG", "v2027.1.0")
+    return github
+
+
+def _claude_fails(_: object) -> str:
+    raise friendly_notes.NotesError("Claude did not write the notes: not logged in")
+
+
+FRESH = friendly_notes.assemble("Fresh notes.", RAW_NOTES)
+OLDER = friendly_notes.assemble("Older notes.", "* fix: something (#90) @someone\n")
+
+
+@pytest.mark.parametrize("tag", ["v2026.12.0", "untagged-a35a5e0d286d3ae09539"])
+def test_friendly_notes_updates_the_draft_in_one_write(github: _GitHub, tag: str) -> None:
+    """With the tag, which GitHub drops from a draft updated without one."""
+    github.releases = [_release(OLDER, tag_name=tag)]
+
+    assert friendly_notes.main([]) == 0
+    [(method, path, payload)] = github.saved
+    assert (method, path.endswith("/releases/7")) == ("PATCH", True)
+    # No `draft`: sending it could unpublish a release published this instant.
+    assert payload == {"tag_name": "v2027.1.0", "name": "v2027.1.0", "body": FRESH}
+
+
+@pytest.mark.parametrize(
+    "releases",
+    [[], [_release("", draft=False)], [_release("", tag_name="untagged-1", name="My own draft")]],
+)
+def test_friendly_notes_creates_a_draft_when_there_is_none(
+    github: _GitHub, releases: list[dict[str, Any]]
+) -> None:
+    """Published releases and somebody's own drafts are not it."""
+    github.releases = releases
+
+    assert friendly_notes.main([]) == 0
+    [(method, path, payload)] = github.saved
+    assert (method, path.endswith("/releases")) == ("POST", True)
+    assert payload["draft"] is True
+
+
+@pytest.mark.parametrize("change", [{"draft": False}, {"body": "Edited."}, {"name": "v2026.12.1"}])
+def test_friendly_notes_gives_way_to_a_person(
+    github: _GitHub, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any]
+) -> None:
+    """Publishing or editing while Claude is writing must not be undone."""
+    github.releases = [_release(OLDER)]
+
+    def ask(_: object) -> str:
+        github.releases = [_release(OLDER) | change]
+        return "Fresh notes."
+
+    monkeypatch.setattr(friendly_notes, "ask_claude", ask)
+
+    assert friendly_notes.main([]) == 0
+    assert github.saved == []
+
+
+def test_friendly_notes_keeps_good_notes_when_claude_fails(
+    github: _GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run fails, but the draft is no worse than it was."""
+    github.releases = [_release(OLDER)]
+    monkeypatch.setattr(friendly_notes, "ask_claude", _claude_fails)
+
+    assert friendly_notes.main([]) == 1
+    assert github.saved == []
+
+
+@pytest.mark.parametrize("releases", [[], [_release("* fix: something (#90)")]])
+def test_friendly_notes_falls_back_to_the_plain_list(
+    github: _GitHub, monkeypatch: pytest.MonkeyPatch, releases: list[dict[str, Any]]
+) -> None:
+    """A failure with no good notes to protect still leaves a usable draft."""
+    github.releases = releases
+    monkeypatch.setattr(friendly_notes, "ask_claude", _claude_fails)
+
+    assert friendly_notes.main([]) == 1
+    [(_, _, payload)] = github.saved
+    assert payload["body"] == RAW_NOTES
+
+
+def test_friendly_notes_fresh_rewrites_unchanged_notes(github: _GitHub) -> None:
+    """Running the workflow by hand asks for this; the daily run does not."""
+    github.releases = [_release(friendly_notes.assemble("Kept.", RAW_NOTES))]
+
+    assert friendly_notes.main([]) == 0
+    assert friendly_notes.main(["--fresh"]) == 0
+    kept, fresh = (payload["body"] for _, _, payload in github.saved)
+    assert kept.startswith("Kept.")
+    assert fresh == FRESH
