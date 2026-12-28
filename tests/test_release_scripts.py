@@ -9,6 +9,9 @@ repository carries a `0000.0.0` placeholder, because `hacs.json` sets
 `zip_release` and HACS installs the zip the workflow attaches rather than the
 source tree. A stamp that silently did nothing would ship that placeholder to
 everyone.
+
+`friendly_notes.py` has Claude rewrite the drafted notes. The request itself is
+not tested here, only what goes into it and what is built from the answer.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import pytest
 SCRIPTS = Path(__file__).parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+import friendly_notes  # noqa: E402
 import stamp_version  # noqa: E402
 from next_version import next_version  # noqa: E402
 
@@ -163,3 +167,91 @@ def test_the_repository_carries_the_placeholder() -> None:
     manifest = Path(__file__).parent.parent / "custom_components" / "skylight" / "manifest.json"
 
     assert json.loads(manifest.read_text())["version"] == stamp_version.PLACEHOLDER
+
+
+RAW_NOTES = """\
+* feat: add a thing (#92) @someone
+* chore(deps): bump another (#97) @dependabot
+
+**Full Changelog**: https://github.com/dknowles2/ha-skylight/compare/v2026.8.14...v2026.12.0
+"""
+
+
+def test_friendly_notes_finds_each_pull_request_once() -> None:
+    """In the drafted order, without asking about the same one twice."""
+    assert friendly_notes.pull_request_numbers(RAW_NOTES + "* revert (#92)") == [92, 97]
+    assert friendly_notes.pull_request_numbers("* No changes") == []
+
+
+def test_friendly_notes_keeps_the_original_list_and_link() -> None:
+    """The rewrite adds to the drafted notes; credits and the link survive it."""
+    body = friendly_notes.assemble("## New\n\n- **A thing.** (#92)\n", RAW_NOTES)
+
+    assert body.startswith("## New\n")
+    details = body[body.index("<details>") : body.index("</details>")]
+    assert "(#92) @someone" in details
+    assert "(#97) @dependabot" in details
+    assert body.endswith("\n\n" + RAW_NOTES.splitlines()[-1] + "\n")
+
+
+@pytest.mark.parametrize(("is_bot", "description"), [(True, ""), (False, "Why and what.")])
+def test_friendly_notes_drops_bot_descriptions(
+    monkeypatch: pytest.MonkeyPatch, is_bot: bool, description: str
+) -> None:
+    """Dependabot's are other projects' changelogs, and enormous."""
+    pull = {"number": 97, "title": "t", "body": "Why and what.", "author": {"is_bot": is_bot}}
+    monkeypatch.setattr(
+        friendly_notes.subprocess,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, 0, stdout=json.dumps(pull)),
+    )
+
+    assert friendly_notes.fetch_pull_request(97)["description"] == description
+
+
+def test_friendly_notes_leaves_an_empty_draft_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The monthly rollover can run with nothing merged, and should cost nothing."""
+    monkeypatch.setenv("RAW_NOTES", "* No changes")
+    monkeypatch.setattr(friendly_notes, "ask_claude", lambda _: pytest.fail("asked Claude"))
+
+    assert friendly_notes.main() == 0
+    assert capsys.readouterr().out == "* No changes\n"
+
+
+def test_friendly_notes_are_kept_while_the_list_is_unchanged() -> None:
+    """The daily run should not reword the notes, or undo edits, for nothing."""
+    draft = friendly_notes.assemble("Edited by hand.", RAW_NOTES)
+
+    # The version in the link rolls over on the 1st; the changes are the same.
+    rolled_over = RAW_NOTES.replace("v2026.12.0", "v2027.1.0")
+    assert friendly_notes.still_current(draft, rolled_over) == "Edited by hand."
+
+    # Something new merged, the last rewrite failed, or there was no draft.
+    assert friendly_notes.still_current(draft, "* fix: more (#99)\n" + RAW_NOTES) is None
+    assert friendly_notes.still_current(RAW_NOTES, RAW_NOTES) is None
+    assert friendly_notes.still_current("", RAW_NOTES) is None
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stdout"),
+    [
+        (1, ""),
+        (0, "not json"),
+        (0, '{"is_error": true, "result": "Credit balance is too low"}'),
+        (0, '{"is_error": false, "result": ""}'),
+    ],
+)
+def test_friendly_notes_never_publishes_a_failure(
+    monkeypatch: pytest.MonkeyPatch, returncode: int, stdout: str
+) -> None:
+    """An error message must not end up as the release notes."""
+    monkeypatch.setattr(
+        friendly_notes.subprocess,
+        "run",
+        lambda *args, **_: subprocess.CompletedProcess(args, returncode, stdout, "stderr"),
+    )
+
+    with pytest.raises(SystemExit, match="Claude"):
+        friendly_notes.ask_claude([])

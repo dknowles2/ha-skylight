@@ -5,7 +5,8 @@ Versions are `YYYY.M.N` — see [Versioning](../README.md#versioning).
 ## Cutting a release
 
 1. Open **Releases**. A draft is already there: Release Drafter has been adding every pull
-   request as it merged, grouped by the `feat:` / `fix:` / `docs:` prefix in its title.
+   request as it merged, and Claude has rewritten the list as notes for people using the
+   integration. The original list is folded up under **All changes**.
 
 2. Set the tag. **Do not trust the drafted name** — Release Drafter counts, and versions
    here are dates, so it is right within a month and wrong the moment the month turns.
@@ -21,15 +22,32 @@ Versions are `YYYY.M.N` — see [Versioning](../README.md#versioning).
    prints the right one — the current year and month, and the next `N` after the tags
    already published. Prefix it with `v`.
 
-3. Read the notes, and edit them if a change deserves calling out — a breaking change, or
+3. Read the notes: they are machine-written, so check them against the list. Edit them if a change deserves calling out — a breaking change, or
    anything needing action from someone upgrading. Nothing in the version number signals
-   that, so the notes have to.
+   that, so the notes have to. Edit last, just before publishing: the next change to
+   merge has the notes rewritten from scratch, replacing anything typed in.
 
 4. Publish. The **Release** workflow stamps the version into `manifest.json`, zips the
    integration, signs the zip with sigstore, and attaches it to the release. HACS installs
    that zip.
 
 Nothing is committed, and nothing touches `main`.
+
+## How the notes are written
+
+After Release Drafter updates the draft, `scripts/friendly_notes.py` gives the titles and
+descriptions of the pull requests in it to Claude Code and puts the result in the draft. A
+clear pull request description is what makes for a clear release note.
+
+This happens on every merge, and once a day for Dependabot's pull requests: those are merged
+with `GITHUB_TOKEN`, and GitHub does not run workflows for that. If the list has not changed
+since the last run, the notes are left as they are.
+
+It runs on a Claude subscription, through a `CLAUDE_CODE_OAUTH_TOKEN` repository secret made
+with `claude setup-token`. The token lasts a year. Without one, or if the request fails, the
+draft keeps Release Drafter's plain list and the workflow run carries a warning or an error
+annotation. To try again, or to have unchanged notes written afresh, run the **Release
+Drafter** workflow by hand.
 
 ## Why the version is not in the repository
 
