@@ -5,15 +5,24 @@ tag-template: "v$RESOLVED_VERSION"
 
 categories:
   - title: Breaking changes
-    labels: [breaking]
+    when:
+      labels: [breaking]
   - title: Added
-    labels: [feature]
+    when:
+      labels: [feature]
   - title: Fixed
-    labels: [fix]
+    when:
+      labels: [fix]
   - title: Documentation
-    labels: [docs]
+    when:
+      labels: [docs]
   - title: Under the hood
-    labels: [chore, ci, test, refactor]
+    when:
+      labels: [chore, ci, test, refactor]
+  # Not a section: this keeps matching pull requests out of the notes.
+  - type: pre-exclude
+    when:
+      label: skip-changelog
 
 autolabeler:
   # A `!` prefix marks a breaking change, the same convention the commits use.
@@ -36,11 +45,7 @@ autolabeler:
 
 # Versions are CalVer (YYYY.M.N) computed by `scripts/next_version.py` in
 # `.github/workflows/release-drafter.yml` and passed via the action's `version`
-# input. Keep `default: patch` here as a safe fallback.
-version-resolver:
-  default: patch
-
-exclude-labels: [skip-changelog]
+# input, so nothing here works one out from the changes.
 
 template: |
   $CHANGES
