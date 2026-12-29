@@ -30,6 +30,9 @@
       "slideshow_style": {
         "default": "mdi:image-multiple-outline"
       },
+      "next_countdown": {
+        "default": "mdi:calendar-clock"
+      },
       "lifetime_points": {
         "default": "mdi:star-outline"
       },
@@ -134,6 +137,7 @@
     "add_recipe": "mdi:chef-hat",
     "get_recipes": "mdi:book-open-variant",
     "rename_device": "mdi:rename-box",
-    "delete_device": "mdi:delete-outline"
+    "delete_device": "mdi:delete-outline",
+    "get_countdowns": "mdi:calendar-clock"
   }
 }

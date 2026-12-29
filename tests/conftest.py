@@ -372,6 +372,16 @@ def calendar_events() -> list[CalendarEvent]:
 
 
 @pytest.fixture
+def countdowns() -> list[CalendarEvent]:
+    """Countdown events returned by GET /calendar_events/countdowns.
+
+    Empty by default so un-frozen sensor snapshot tests stay independent of the
+    wall clock; countdown tests populate their own with frozen time.
+    """
+    return []
+
+
+@pytest.fixture
 def lists() -> list[SkylightList]:
     """A grocery list with items, and an empty to-do list."""
     return [
@@ -483,6 +493,7 @@ def mock_client(
     lists: list[SkylightList],
     recipes: list[Recipe],
     calendar_events: list[CalendarEvent],
+    countdowns: list[CalendarEvent],
     devices: list[Device],
 ) -> Generator[AsyncMock]:
     """Patch the pyskylight client used by the integration."""
@@ -509,6 +520,7 @@ def mock_client(
         client.get_lists.return_value = lists
         client.get_meal_recipes.return_value = recipes
         client.get_calendar_events.return_value = calendar_events
+        client.get_countdowns.return_value = countdowns
         client.get_devices.return_value = devices
         # The real API echoes the updated device; entities rely on that.
         client.update_device.return_value = devices[0]

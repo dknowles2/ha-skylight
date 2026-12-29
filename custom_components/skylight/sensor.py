@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, tzinfo
 from typing import Any
 
 import probatio
@@ -17,14 +18,16 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 from pyskylight.models import Chore, Device
 
+from .calendar import _all_day_date, _resolving_zone
 from .const import ATTR_POINTS, DOMAIN, SERVICE_AWARD_POINTS, SERVICE_DEDUCT_POINTS
 from .coordinator import (
     FrameData,
@@ -227,6 +230,7 @@ async def async_setup_entry(
                 for description in DEVICE_SENSOR_TYPES
                 if is_buddy(device) or not description.buddy_only
             ),
+            *(SkylightCountdownSensor(coordinator, frame_id) for frame_id in coordinator.data),
         ]
     )
 
@@ -348,6 +352,103 @@ class SkylightDeviceSensor(SkylightDeviceEntity, SensorEntity):
 
     async def async_deduct_points(self, points: int) -> None:
         """Refuse: a device sensor has no points to deduct. See `async_award_points`."""
+        self._refuse_points()
+
+    def _refuse_points(self) -> None:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="not_a_points_sensor",
+            translation_placeholders={"entity_id": self.entity_id},
+        )
+
+
+def countdown_rows(
+    frame_data: FrameData,
+    *,
+    include_past: bool = False,
+    include_details: bool = False,
+) -> list[dict[str, Any]]:
+    """Serialize a frame's countdown events with days remaining, sorted soonest first."""
+    frame_zone = _resolving_zone(
+        frame_data.frame.timezone or str(dt_util.DEFAULT_TIME_ZONE),
+        None,
+    )
+    today = dt_util.now(frame_zone).date()
+    rows: list[tuple[int, str, dict[str, Any]]] = []
+    for event in frame_data.countdowns:
+        start = event.starts_at
+        if start is None:
+            continue
+        target = _countdown_date(start, bool(event.all_day), frame_zone)
+        days_remaining = (target - today).days
+        if not include_past and days_remaining < 0:
+            continue
+        row: dict[str, Any] = {
+            "id": event.id,
+            "summary": event.summary or "",
+            "date": target.isoformat(),
+            "all_day": bool(event.all_day),
+            "days_remaining": days_remaining,
+            "category_id": event.category_id,
+        }
+        if include_details:
+            row["starts_at"] = start.isoformat()
+            row["ends_at"] = event.ends_at.isoformat() if event.ends_at else None
+            row["description"] = event.description
+            row["location"] = event.location
+        rows.append((days_remaining, (event.summary or "").casefold(), row))
+    rows.sort(key=lambda item: (item[0], item[1]))
+    return [row for _, _, row in rows]
+
+
+def _countdown_date(start: datetime, all_day: bool, zone: tzinfo) -> date:
+    """Return the local calendar date of a countdown event."""
+    if all_day:
+        return _all_day_date(start, zone)
+    return start.astimezone(zone).date() if start.tzinfo is not None else start.date()
+
+
+class SkylightCountdownSensor(SkylightEntity, SensorEntity):
+    """Days remaining until the next upcoming countdown on a frame."""
+
+    _attr_translation_key = "next_countdown"
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: SkylightDataUpdateCoordinator, frame_id: str) -> None:
+        """Initialize the countdown sensor."""
+        super().__init__(coordinator, frame_id)
+        self._attr_unique_id = f"{frame_id}_next_countdown"
+        self._upcoming = countdown_rows(self.frame_data)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Refresh the cached countdown snapshot once per update."""
+        if (frame_data := self.frame_data_or_none) is not None:
+            self._upcoming = countdown_rows(frame_data)
+        super()._handle_coordinator_update()
+
+    @property
+    def native_value(self) -> int | None:
+        """Return days until the soonest upcoming countdown, or None if none remain."""
+        return int(self._upcoming[0]["days_remaining"]) if self._upcoming else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return details of the next countdown and all upcoming countdowns."""
+        first = self._upcoming[0] if self._upcoming else None
+        return {
+            "event": first["summary"] if first else None,
+            "date": first["date"] if first else None,
+            "countdowns": self._upcoming,
+        }
+
+    async def async_award_points(self, points: int) -> None:
+        """Refuse: a countdown sensor has no points to award."""
+        self._refuse_points()
+
+    async def async_deduct_points(self, points: int) -> None:
+        """Refuse: a countdown sensor has no points to deduct."""
         self._refuse_points()
 
     def _refuse_points(self) -> None:
