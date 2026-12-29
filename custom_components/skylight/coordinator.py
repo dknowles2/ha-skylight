@@ -416,6 +416,17 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
         ]
 
 
+def profile_picture_url(category: Category) -> str | None:
+    """Return a profile's picture URL, guarding against null `profile_picture_urls`.
+
+    `pyskylight==2026.12.0` decodes `"profile_picture_urls": null` as `None`,
+    causing `Category.profile_picture_url` to raise `AttributeError`.
+    """
+    if not isinstance(category.profile_picture_urls, dict):
+        return None
+    return category.profile_picture_url
+
+
 def _pick_latest_photo(messages: list[Message]) -> Message | None:
     """Return the newest non-deleted message with a usable image URL."""
     for message in messages:

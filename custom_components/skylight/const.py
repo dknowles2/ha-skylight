@@ -113,6 +113,30 @@ ATTR_CALENDAR_ID: Final = "calendar_id"
 ATTR_FIELDS: Final = "fields"
 ATTR_URL: Final = "url"
 
+# Profile, household, frame, account, and utility actions.
+SERVICE_CREATE_CATEGORY: Final = "create_category"
+SERVICE_UPDATE_CATEGORY: Final = "update_category"
+SERVICE_DELETE_CATEGORY: Final = "delete_category"
+SERVICE_GET_HOUSEHOLD_CONFIG: Final = "get_household_config"
+SERVICE_UPDATE_HOUSEHOLD_CONFIG: Final = "update_household_config"
+SERVICE_GET_FRAME_USERS: Final = "get_frame_users"
+SERVICE_RENAME_FRAME: Final = "rename_frame"
+SERVICE_GET_CALENDAR_FRAMES: Final = "get_calendar_frames"
+SERVICE_GET_PHOTO_FRAMES: Final = "get_photo_frames"
+SERVICE_GET_PLUS_ACCESS: Final = "get_plus_access"
+SERVICE_GET_ACTIVITIES: Final = "get_activities"
+SERVICE_GET_COLORS: Final = "get_colors"
+SERVICE_GET_AVATARS: Final = "get_avatars"
+SERVICE_UPDATE_USER: Final = "update_user"
+SERVICE_UPDATE_USER_PROFILE: Final = "update_user_profile"
+SERVICE_SET_PUSH_NOTIFICATIONS: Final = "set_push_notifications"
+SERVICE_SET_MARKETING_EMAILS: Final = "set_marketing_emails"
+SERVICE_GET_REMINDER_PROFILE: Final = "get_reminder_profile"
+SERVICE_UPDATE_REMINDER_PROFILE: Final = "update_reminder_profile"
+ATTR_CATEGORY_ID: Final = "category_id"
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_ENABLED: Final = "enabled"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

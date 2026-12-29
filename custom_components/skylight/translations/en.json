@@ -450,6 +450,87 @@
     },
     "update_event_notification_settings_failed": {
       "message": "Could not update Skylight event notification settings: {error}"
+    },
+    "not_a_skylight_account": {
+      "message": "{config_entry_id} is not a Skylight account."
+    },
+    "account_not_loaded": {
+      "message": "The Skylight account {config_entry_id} is not currently loaded."
+    },
+    "no_account_loaded": {
+      "message": "No Skylight account is currently loaded."
+    },
+    "ambiguous_account": {
+      "message": "Multiple Skylight accounts are loaded; specify config_entry_id."
+    },
+    "empty_profile_label": {
+      "message": "The profile name cannot be blank."
+    },
+    "empty_profile_color": {
+      "message": "The profile color cannot be blank."
+    },
+    "empty_category_id": {
+      "message": "The profile category id cannot be blank."
+    },
+    "empty_frame_name": {
+      "message": "The frame name cannot be blank."
+    },
+    "create_category_failed": {
+      "message": "Could not create the Skylight profile: {error}"
+    },
+    "update_category_failed": {
+      "message": "Could not update the Skylight profile: {error}"
+    },
+    "delete_category_failed": {
+      "message": "Could not delete the Skylight profile: {error}"
+    },
+    "get_household_config_failed": {
+      "message": "Could not load Skylight household config: {error}"
+    },
+    "update_household_config_failed": {
+      "message": "Could not update Skylight household config: {error}"
+    },
+    "get_frame_users_failed": {
+      "message": "Could not load Skylight frame users: {error}"
+    },
+    "rename_frame_failed": {
+      "message": "Could not rename the Skylight frame: {error}"
+    },
+    "get_calendar_frames_failed": {
+      "message": "Could not load Skylight calendar frames: {error}"
+    },
+    "get_photo_frames_failed": {
+      "message": "Could not load Skylight photo frames: {error}"
+    },
+    "get_plus_access_failed": {
+      "message": "Could not load Skylight Plus access details: {error}"
+    },
+    "get_activities_failed": {
+      "message": "Could not load Skylight activities: {error}"
+    },
+    "get_colors_failed": {
+      "message": "Could not load Skylight colors: {error}"
+    },
+    "get_avatars_failed": {
+      "message": "Could not load Skylight avatars: {error}"
+    },
+    "update_user_failed": {
+      "message": "Could not update the Skylight user: {error}"
+    },
+    "update_user_profile_failed": {
+      "message": "Could not update the Skylight user profile: {error}"
+    },
+    "set_push_notifications_failed": {
+      "message": "Could not update Skylight push notification preference: {error}"
+    },
+    "set_marketing_emails_failed": {
+      "message": "Could not update Skylight marketing email preference: {error}"
+    },
+    "get_reminder_profile_failed": {
+      "message": "Could not load Skylight reminder settings: {error}"
+    },
+    "update_reminder_profile_failed": {
+      "message": "Could not update Skylight reminder settings: {error}"
     }
   },
   "options": {
@@ -1036,6 +1117,248 @@
         "settings": {
           "name": "Settings",
           "description": "Dictionary of event notification fields to update."
+        }
+      }
+    },
+    "create_category": {
+      "name": "Create profile",
+      "description": "Creates a family member profile (category) on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "label": {
+          "name": "Name",
+          "description": "Display name for the profile."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Hex color accepted by Skylight (see get_colors)."
+        },
+        "fields": {
+          "name": "Additional fields",
+          "description": "Optional extra profile attributes."
+        }
+      }
+    },
+    "update_category": {
+      "name": "Update profile",
+      "description": "Updates attributes on a Skylight family member profile (category).",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "category_id": {
+          "name": "Category ID",
+          "description": "The id of the profile category to update."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of profile attributes to update."
+        }
+      }
+    },
+    "delete_category": {
+      "name": "Delete profile",
+      "description": "Deletes a family member profile (category) from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "category_id": {
+          "name": "Category ID",
+          "description": "The id of the profile category to delete."
+        }
+      }
+    },
+    "get_household_config": {
+      "name": "Get household config",
+      "description": "Returns the household configuration for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "update_household_config": {
+      "name": "Update household config",
+      "description": "Updates the household configuration for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of household config fields to update."
+        }
+      }
+    },
+    "get_frame_users": {
+      "name": "Get frame users",
+      "description": "Lists users who have access to a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "rename_frame": {
+      "name": "Rename frame",
+      "description": "Renames a Skylight frame (supported only on frames without an activated display).",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "name": {
+          "name": "Name",
+          "description": "New name for the frame."
+        }
+      }
+    },
+    "get_calendar_frames": {
+      "name": "Get calendar frames",
+      "description": "Lists frames whose calendar the Skylight account can view.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "get_photo_frames": {
+      "name": "Get photo frames",
+      "description": "Lists frames whose photos the Skylight account can view.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "get_plus_access": {
+      "name": "Get Plus access",
+      "description": "Returns Skylight Plus subscription details for the account.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "get_activities": {
+      "name": "Get activities",
+      "description": "Returns the Skylight account activity feed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "get_colors": {
+      "name": "Get colors",
+      "description": "Returns the valid hex colors for Skylight profiles and lists.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "get_avatars": {
+      "name": "Get avatars",
+      "description": "Returns the available profile avatars on Skylight.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "update_user": {
+      "name": "Update user",
+      "description": "Updates fields on the logged-in Skylight user.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of user fields to update."
+        }
+      }
+    },
+    "update_user_profile": {
+      "name": "Update user profile",
+      "description": "Updates profile fields on the logged-in Skylight user.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of user profile fields to update."
+        }
+      }
+    },
+    "set_push_notifications": {
+      "name": "Set push notifications",
+      "description": "Turns Skylight push notifications on or off.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether push notifications are enabled."
+        }
+      }
+    },
+    "set_marketing_emails": {
+      "name": "Set marketing emails",
+      "description": "Turns Skylight marketing emails on or off.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether marketing emails are enabled."
+        }
+      }
+    },
+    "get_reminder_profile": {
+      "name": "Get reminder profile",
+      "description": "Returns reminder settings for the Skylight account.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        }
+      }
+    },
+    "update_reminder_profile": {
+      "name": "Update reminder profile",
+      "description": "Updates reminder settings for the Skylight account.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Skylight account (optional when only one account is configured)."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of reminder settings to update."
         }
       }
     }

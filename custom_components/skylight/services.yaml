@@ -583,3 +583,214 @@ update_event_notification_settings:
         enabled: true
       selector:
         object:
+
+create_category:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    label:
+      required: true
+      example: Jordan
+      selector:
+        text:
+    color:
+      required: true
+      example: "#00526D"
+      selector:
+        text:
+    fields:
+      required: false
+      selector:
+        object:
+
+update_category:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    category_id:
+      required: true
+      example: "77"
+      selector:
+        text:
+    fields:
+      required: true
+      example:
+        selected_for_chore_chart: true
+      selector:
+        object:
+
+delete_category:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    category_id:
+      required: true
+      example: "77"
+      selector:
+        text:
+
+get_household_config:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+update_household_config:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    fields:
+      required: true
+      selector:
+        object:
+
+get_frame_users:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+rename_frame:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    name:
+      required: true
+      example: Family Calendar
+      selector:
+        text:
+
+get_calendar_frames:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+get_photo_frames:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+get_plus_access:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+get_activities:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+get_colors:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+get_avatars:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+update_user:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+    fields:
+      required: true
+      selector:
+        object:
+
+update_user_profile:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+    fields:
+      required: true
+      selector:
+        object:
+
+set_push_notifications:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+    enabled:
+      required: true
+      selector:
+        boolean:
+
+set_marketing_emails:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+    enabled:
+      required: true
+      selector:
+        boolean:
+
+get_reminder_profile:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+
+update_reminder_profile:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: skylight
+    fields:
+      required: true
+      selector:
+        object:

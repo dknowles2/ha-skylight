@@ -33,6 +33,7 @@ from .coordinator import (
     FrameData,
     SkylightConfigEntry,
     SkylightDataUpdateCoordinator,
+    profile_picture_url,
 )
 from .entity import SkylightDeviceEntity, SkylightEntity, is_buddy
 
@@ -275,6 +276,13 @@ class SkylightSensor(SkylightEntity, SensorEntity):
     def available(self) -> bool:
         """Whether the profile still exists on the frame."""
         return super().available and self._category_id in self.frame_data.profiles_by_id
+
+    @property
+    def entity_picture(self) -> str | None:
+        """Return the family profile's picture URL, if set."""
+        if not self.available:
+            return None
+        return profile_picture_url(self.frame_data.profiles_by_id[self._category_id])
 
     @property
     def native_value(self) -> float | None:

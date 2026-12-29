@@ -16,13 +16,24 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
-from pyskylight.models import CalendarEvent, Chore, ListKind, Reward, SkylightList, SourceCalendar
+from pyskylight.models import (
+    CalendarEvent,
+    Category,
+    Chore,
+    Frame,
+    ListKind,
+    Reward,
+    SkylightList,
+    SourceCalendar,
+)
 
 from .const import (
     ATTR_ALBUM_ID,
     ATTR_CALENDAR_ID,
     ATTR_CAPTION,
+    ATTR_CATEGORY_ID,
     ATTR_COLOR,
+    ATTR_CONFIG_ENTRY_ID,
     ATTR_DATE_MAX,
     ATTR_DATE_MIN,
     ATTR_DEFAULT_GROCERY_LIST,
@@ -30,6 +41,7 @@ from .const import (
     ATTR_DEVICE_ID,
     ATTR_DRAFT,
     ATTR_EMOJI_ICON,
+    ATTR_ENABLED,
     ATTR_FIELDS,
     ATTR_HIDE_ON_DEVICE,
     ATTR_ITEM_IDS,
@@ -59,41 +71,61 @@ from .const import (
     DOMAIN,
     SERVICE_ADD_WEBCAL,
     SERVICE_CREATE_ALBUM,
+    SERVICE_CREATE_CATEGORY,
     SERVICE_CREATE_CHORES,
     SERVICE_CREATE_LIST,
     SERVICE_CREATE_RECIPE,
     SERVICE_CREATE_REWARDS,
     SERVICE_DELETE_ALBUM,
+    SERVICE_DELETE_CATEGORY,
     SERVICE_DELETE_DEVICE,
     SERVICE_DELETE_LIST,
     SERVICE_DELETE_MESSAGE,
     SERVICE_DELETE_REWARD,
     SERVICE_DELETE_SOURCE_CALENDAR,
+    SERVICE_GET_ACTIVITIES,
     SERVICE_GET_ALBUMS,
+    SERVICE_GET_AVATARS,
     SERVICE_GET_CALENDAR_ACCOUNTS,
+    SERVICE_GET_CALENDAR_FRAMES,
+    SERVICE_GET_COLORS,
     SERVICE_GET_COUNTDOWNS,
     SERVICE_GET_EVENT_NOTIFICATION_SETTINGS,
+    SERVICE_GET_FRAME_USERS,
+    SERVICE_GET_HOUSEHOLD_CONFIG,
     SERVICE_GET_MEAL_CATEGORIES,
     SERVICE_GET_MEAL_SITTINGS,
     SERVICE_GET_MESSAGES,
+    SERVICE_GET_PHOTO_FRAMES,
+    SERVICE_GET_PLUS_ACCESS,
+    SERVICE_GET_REMINDER_PROFILE,
     SERVICE_GET_SOURCE_CALENDARS,
     SERVICE_GET_TASK_NOTIFICATION_SETTINGS,
     SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
     SERVICE_RENAME_DEVICE,
+    SERVICE_RENAME_FRAME,
     SERVICE_SEARCH_CALENDAR_EVENTS,
     SERVICE_SEARCH_CHORES,
+    SERVICE_SET_MARKETING_EMAILS,
+    SERVICE_SET_PUSH_NOTIFICATIONS,
     SERVICE_UNREDEEM_REWARD,
+    SERVICE_UPDATE_CATEGORY,
     SERVICE_UPDATE_EVENT_NOTIFICATION_SETTINGS,
+    SERVICE_UPDATE_HOUSEHOLD_CONFIG,
     SERVICE_UPDATE_LIST,
     SERVICE_UPDATE_MESSAGE_CAPTION,
+    SERVICE_UPDATE_REMINDER_PROFILE,
     SERVICE_UPDATE_SOURCE_CALENDAR,
     SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS,
+    SERVICE_UPDATE_USER,
+    SERVICE_UPDATE_USER_PROFILE,
 )
 from .coordinator import (
     SkylightConfigEntry,
     SkylightDataUpdateCoordinator,
     parse_album,
     parse_albums,
+    profile_picture_url,
 )
 from .errors import SKYLIGHT_CONNECTION_ERRORS, describe
 from .sensor import countdown_rows
@@ -285,6 +317,64 @@ _ADD_WEBCAL_SCHEMA = probatio.Schema(
         probatio.Required(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_URL): probatio.All(cv.string, probatio.Length(min=1)),
         probatio.Optional(ATTR_FIELDS): dict,
+    }
+)
+
+_CREATE_CATEGORY_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_LABEL): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_COLOR): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_FIELDS): dict,
+    }
+)
+
+_UPDATE_CATEGORY_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_CATEGORY_ID): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_FIELDS): dict,
+    }
+)
+
+_DELETE_CATEGORY_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_CATEGORY_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_FRAME_FIELDS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_FIELDS): dict,
+    }
+)
+
+_RENAME_FRAME_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_NAME): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_ACCOUNT_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    }
+)
+
+_ACCOUNT_FIELDS_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        probatio.Required(ATTR_FIELDS): dict,
+    }
+)
+
+_ACCOUNT_TOGGLE_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        probatio.Required(ATTR_ENABLED): cv.boolean,
     }
 )
 
@@ -1410,6 +1500,362 @@ async def _async_handle_update_event_notification_settings(
     return {"settings": {} if updated is None else updated}
 
 
+def _resolve_account(
+    hass: HomeAssistant, config_entry_id: str | None = None
+) -> SkylightDataUpdateCoordinator:
+    """Resolve an optional Skylight config entry id to its loaded coordinator."""
+    if config_entry_id is not None:
+        entry_id = config_entry_id.strip()
+        entry: SkylightConfigEntry | None = (
+            hass.config_entries.async_get_entry(entry_id) if entry_id else None
+        )
+        if entry is None or entry.domain != DOMAIN:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="not_a_skylight_account",
+                translation_placeholders={"config_entry_id": entry_id},
+            )
+        if entry.state is not ConfigEntryState.LOADED:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="account_not_loaded",
+                translation_placeholders={"config_entry_id": entry_id},
+            )
+        return entry.runtime_data
+
+    loaded: list[SkylightConfigEntry] = [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED
+    ]
+    if not loaded:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="no_account_loaded",
+        )
+    if len(loaded) > 1:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="ambiguous_account",
+        )
+    return loaded[0].runtime_data
+
+
+def _serialize_category(category: Category) -> dict[str, JsonValueType]:
+    """Serialize a Category (family profile) for an action response."""
+    return {
+        "id": category.id,
+        "label": category.label or "",
+        "color": category.color,
+        "selected_for_chore_chart": category.selected_for_chore_chart,
+        "linked_to_profile": category.linked_to_profile,
+        "profile_picture_url": profile_picture_url(category),
+        "avatar_id": category.avatar_id,
+    }
+
+
+def _serialize_frame(frame: Frame) -> dict[str, JsonValueType]:
+    """Serialize a Frame summary for an action response."""
+    return {
+        "id": frame.id,
+        "name": frame.name,
+        "household_name": frame.household_name,
+        "timezone": frame.timezone,
+        "access": frame.access,
+        "plus": frame.plus,
+        "activated": frame.activated,
+        "hardware_model": frame.hardware_model,
+    }
+
+
+async def _async_handle_create_category(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create a family member profile (category) on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    label: str = call.data[ATTR_LABEL].strip()
+    if not label:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_profile_label",
+        )
+    color: str = call.data[ATTR_COLOR].strip()
+    if not color:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_profile_color",
+        )
+    extra: dict[str, Any] = {}
+    if call.data.get(ATTR_FIELDS):
+        extra = _validate_kwargs_dict(
+            call.data[ATTR_FIELDS],
+            reserved=frozenset({"self", "frame_id", "label", "color"}),
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    created = await _async_call(
+        "create_category_failed",
+        coordinator.client.create_category(frame_id, label, color, **extra),
+    )
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"category": _serialize_category(created)}
+
+
+async def _async_handle_update_category(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Update a family member profile (category) on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    category_id: str = call.data[ATTR_CATEGORY_ID].strip()
+    if not category_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_category_id",
+        )
+    fields = _validate_kwargs_dict(
+        call.data[ATTR_FIELDS],
+        reserved=frozenset({"self", "frame_id", "category_id"}),
+    )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    updated = await _async_call(
+        "update_category_failed",
+        coordinator.client.update_category(frame_id, category_id, **fields),
+    )
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"category": _serialize_category(updated)}
+
+
+async def _async_handle_delete_category(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Delete a family member profile (category) from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    category_id: str = call.data[ATTR_CATEGORY_ID].strip()
+    if not category_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_category_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_category_failed",
+        coordinator.client.delete_category(frame_id, category_id),
+    )
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_get_household_config(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return the household configuration for a Skylight frame."""
+    coordinator, frame_id = _resolve_frame(hass, call.data[ATTR_DEVICE_ID])
+    config: JsonValueType = await _async_call(
+        "get_household_config_failed",
+        coordinator.client.get_household_config(frame_id),
+    )
+    return {"config": {} if config is None else config}
+
+
+async def _async_handle_update_household_config(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update the household configuration for a Skylight frame."""
+    fields = _validate_kwargs_dict(call.data[ATTR_FIELDS])
+    coordinator, frame_id = _resolve_frame(hass, call.data[ATTR_DEVICE_ID])
+    updated: JsonValueType = await _async_call(
+        "update_household_config_failed",
+        coordinator.client.update_household_config(frame_id, **fields),
+    )
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"config": {} if updated is None else updated}
+
+
+async def _async_handle_get_frame_users(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """List users who have access to a Skylight frame."""
+    coordinator, frame_id = _resolve_frame(hass, call.data[ATTR_DEVICE_ID])
+    users: JsonValueType = await _async_call(
+        "get_frame_users_failed",
+        coordinator.client.get_frame_users(frame_id),
+    )
+    return {"users": {} if users is None else users}
+
+
+async def _async_handle_rename_frame(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Rename a Skylight frame (only supported on frames without an activated display)."""
+    name: str = call.data[ATTR_NAME].strip()
+    if not name:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_frame_name",
+        )
+    coordinator, frame_id = _resolve_frame(hass, call.data[ATTR_DEVICE_ID])
+    renamed: JsonValueType = await _async_call(
+        "rename_frame_failed",
+        coordinator.client.rename_frame(frame_id, name),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        data[frame_id] = replace(frame_data, frame=replace(frame_data.frame, name=name))
+        coordinator.async_set_updated_data(data)
+    device_registry = dr.async_get(hass)
+    frame_device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, frame_id), coordinator.config_entry.entry_id
+    )
+    if frame_device is not None:
+        device_registry.async_update_device(frame_device.id, name=name)
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"frame": {} if renamed is None else renamed}
+
+
+async def _async_handle_get_calendar_frames(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """List frames whose calendar the account can view."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    frames = await _async_call(
+        "get_calendar_frames_failed",
+        coordinator.client.get_calendar_frames(),
+    )
+    rows: list[JsonValueType] = [_serialize_frame(frame) for frame in frames]
+    return {"frames": rows}
+
+
+async def _async_handle_get_photo_frames(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """List frames whose photos the account can view."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    frames = await _async_call(
+        "get_photo_frames_failed",
+        coordinator.client.get_photo_frames(),
+    )
+    rows: list[JsonValueType] = [_serialize_frame(frame) for frame in frames]
+    return {"frames": rows}
+
+
+async def _async_handle_get_plus_access(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return Skylight Plus subscription details for the account."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "get_plus_access_failed",
+        coordinator.client.get_plus_access(),
+    )
+    return {"plus_access": {} if result is None else result}
+
+
+async def _async_handle_get_activities(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return the account's activity feed."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "get_activities_failed",
+        coordinator.client.get_activities(),
+    )
+    return {"activities": {} if result is None else result}
+
+
+async def _async_handle_get_colors(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return valid colors for Skylight profiles and lists."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "get_colors_failed",
+        coordinator.client.get_colors(),
+    )
+    return {"colors": {} if result is None else result}
+
+
+async def _async_handle_get_avatars(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return available Skylight profile avatars."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "get_avatars_failed",
+        coordinator.client.get_avatars(),
+    )
+    return {"avatars": {} if result is None else result}
+
+
+async def _async_handle_update_user(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Update fields on the logged-in Skylight user."""
+    fields = _validate_kwargs_dict(call.data[ATTR_FIELDS], reserved=frozenset({"self"}))
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "update_user_failed",
+        coordinator.client.update_user(**fields),
+    )
+    if not call.return_response:
+        return None
+    return {"user": {} if result is None else result}
+
+
+async def _async_handle_update_user_profile(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update profile fields on the logged-in Skylight user."""
+    fields = _validate_kwargs_dict(call.data[ATTR_FIELDS], reserved=frozenset({"self"}))
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "update_user_profile_failed",
+        coordinator.client.update_user_profile(**fields),
+    )
+    if not call.return_response:
+        return None
+    return {"profile": {} if result is None else result}
+
+
+async def _async_handle_set_push_notifications(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Enable or disable Skylight push notifications."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "set_push_notifications_failed",
+        coordinator.client.set_push_notifications(call.data[ATTR_ENABLED]),
+    )
+    if not call.return_response:
+        return None
+    return {"result": {} if result is None else result}
+
+
+async def _async_handle_set_marketing_emails(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Enable or disable Skylight marketing emails."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "set_marketing_emails_failed",
+        coordinator.client.set_marketing_emails(call.data[ATTR_ENABLED]),
+    )
+    if not call.return_response:
+        return None
+    return {"result": {} if result is None else result}
+
+
+async def _async_handle_get_reminder_profile(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return the account's reminder settings."""
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "get_reminder_profile_failed",
+        coordinator.client.get_reminder_profile(),
+    )
+    return {"reminder_profile": {} if result is None else result}
+
+
+async def _async_handle_update_reminder_profile(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update the account's reminder settings."""
+    fields = _validate_kwargs_dict(call.data[ATTR_FIELDS], reserved=frozenset({"self"}))
+    coordinator = _resolve_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    result: JsonValueType = await _async_call(
+        "update_reminder_profile_failed",
+        coordinator.client.update_reminder_profile(**fields),
+    )
+    if not call.return_response:
+        return None
+    return {"reminder_profile": {} if result is None else result}
+
+
 _SERVICE_SPECS: tuple[
     tuple[
         str,
@@ -1603,6 +2049,120 @@ _SERVICE_SPECS: tuple[
         SERVICE_UPDATE_EVENT_NOTIFICATION_SETTINGS,
         _async_handle_update_event_notification_settings,
         _UPDATE_SETTINGS_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_CREATE_CATEGORY,
+        _async_handle_create_category,
+        _CREATE_CATEGORY_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_UPDATE_CATEGORY,
+        _async_handle_update_category,
+        _UPDATE_CATEGORY_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_DELETE_CATEGORY,
+        _async_handle_delete_category,
+        _DELETE_CATEGORY_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_GET_HOUSEHOLD_CONFIG,
+        _async_handle_get_household_config,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_HOUSEHOLD_CONFIG,
+        _async_handle_update_household_config,
+        _FRAME_FIELDS_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_GET_FRAME_USERS,
+        _async_handle_get_frame_users,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_RENAME_FRAME,
+        _async_handle_rename_frame,
+        _RENAME_FRAME_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_GET_CALENDAR_FRAMES,
+        _async_handle_get_calendar_frames,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_PHOTO_FRAMES,
+        _async_handle_get_photo_frames,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_PLUS_ACCESS,
+        _async_handle_get_plus_access,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_ACTIVITIES,
+        _async_handle_get_activities,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_COLORS,
+        _async_handle_get_colors,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_AVATARS,
+        _async_handle_get_avatars,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_USER,
+        _async_handle_update_user,
+        _ACCOUNT_FIELDS_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_UPDATE_USER_PROFILE,
+        _async_handle_update_user_profile,
+        _ACCOUNT_FIELDS_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_SET_PUSH_NOTIFICATIONS,
+        _async_handle_set_push_notifications,
+        _ACCOUNT_TOGGLE_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_SET_MARKETING_EMAILS,
+        _async_handle_set_marketing_emails,
+        _ACCOUNT_TOGGLE_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_GET_REMINDER_PROFILE,
+        _async_handle_get_reminder_profile,
+        _ACCOUNT_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_REMINDER_PROFILE,
+        _async_handle_update_reminder_profile,
+        _ACCOUNT_FIELDS_SCHEMA,
         SupportsResponse.OPTIONAL,
     ),
 )
