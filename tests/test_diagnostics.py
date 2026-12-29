@@ -13,7 +13,10 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 from syrupy.assertion import SnapshotAssertion
 
-from .conftest import CATEGORY_ID, setup_integration
+from custom_components.skylight.auth import token_to_dict
+from custom_components.skylight.const import CONF_DEVICE_FINGERPRINT, CONF_TOKEN
+
+from .conftest import CATEGORY_ID, TOKEN, setup_integration
 
 
 async def test_diagnostics(
@@ -35,13 +38,22 @@ async def test_diagnostics_redact_credentials(
     mock_client: AsyncMock,
     mock_config_entry: MockConfigEntry,
 ) -> None:
-    """The password must never appear in a diagnostics download."""
+    """The password and the stored token must never appear in a diagnostics download."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={**mock_config_entry.data, CONF_TOKEN: token_to_dict(TOKEN)},
+    )
     await setup_integration(hass, mock_config_entry)
     result = await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
 
     assert "hunter2" not in str(result)
     assert "user@example.com" not in str(result)
+    assert TOKEN.access_token not in str(result)
+    assert TOKEN.refresh_token not in str(result)
+    assert mock_config_entry.data[CONF_DEVICE_FINGERPRINT] not in str(result)
     assert result["entry"]["password"] == "**REDACTED**"
+    assert result["entry"]["token"] == "**REDACTED**"
 
 
 async def test_diagnostics_redact_personal_data(

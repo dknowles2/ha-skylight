@@ -14,24 +14,40 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate with Skylight",
-        "description": "The password for {username} is no longer working. Enter it again to reconnect.",
+        "description": "Home Assistant needs to sign in to Skylight again as {username}. Enter the password; if Skylight emails you a verification code, you will be asked for it next.",
         "data": {
           "password": "Password"
         },
         "data_description": {
           "password": "The password for your Skylight account."
         }
+      },
+      "verify": {
+        "title": "Enter the Skylight verification code",
+        "description": "Skylight emailed a 6-digit code to {username}. Enter it here to finish signing in. Codes expire after a few minutes.",
+        "data": {
+          "code": "Verification code",
+          "resend": "Email me a new code"
+        },
+        "data_description": {
+          "code": "The 6-digit code from Skylight's email.",
+          "resend": "Tick this and submit, without a code, if the email didn't arrive or the code expired."
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect",
       "invalid_auth": "Invalid authentication",
-      "unknown": "Unexpected error"
+      "unknown": "Unexpected error",
+      "invalid_code": "Skylight didn't accept that code. Check the latest email and try again.",
+      "accept_terms": "Skylight wants you to accept its updated terms first. Sign in at app.ourskylight.com in a browser, accept them, then try again."
     },
     "abort": {
       "already_configured": "This Skylight account is already set up.",
       "reauth_successful": "Re-authentication was successful",
-      "wrong_account": "The credentials belong to a different Skylight account. Use the account this entry was set up with."
+      "wrong_account": "The credentials belong to a different Skylight account. Use the account this entry was set up with.",
+      "code_expired": "Skylight ended the sign-in before the code was entered. Start again to get a new code.",
+      "accept_terms": "Skylight wants you to accept its updated terms first. Sign in at app.ourskylight.com in a browser, accept them, then try again."
     }
   },
   "entity": {

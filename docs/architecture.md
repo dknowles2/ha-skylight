@@ -34,6 +34,28 @@ to keep in sync.
 There is nothing to close on unload: the session belongs to Home Assistant, and the client
 and coordinator die with the entry.
 
+### Signing in
+
+Skylight answers a correct password with one of three things: a signed-in session, a
+six-digit code emailed to the account (`/auth/mfa_challenge`), or its updated terms
+(`/auth/terms_acceptance`). The integration uses `pyskylight.SkylightAuth`:
+
+- It starts from the token stored in the entry (serialised by `auth.py`) and reports
+  every new one through `on_token`, which writes it back. Skylight rotates refresh tokens,
+  so each one is kept; a restart refreshes rather than signing in.
+- A sign-in that starts in the background — no token, or the refresh token was refused —
+  stops before `/auth/mfa_challenge/start`, the request that sends the email, and raises
+  `VerificationRequiredError`, an `AuthenticationError`, so the entry goes to reauth. A
+  poll never mails anyone a code.
+- `start_login()` is the interactive sign-in the config flow uses. When Skylight asks for a
+  code it returns a `LoginChallenge` holding the half-signed-in session, and the flow's
+  `verify` step submits the code or asks for another. Abandoning the flow closes it.
+- The code exchange carries a device fingerprint, a UUID stored in the entry, so Skylight
+  sees one device rather than a new one per sign-in.
+
+The update listener compares options before reloading, because storing a token changes the
+entry's data and would otherwise reload the integration on every refresh.
+
 ## Coordinator
 
 One `DataUpdateCoordinator` polls every frame on the account and returns
@@ -547,7 +569,7 @@ Assistant as its own event.
 
 `diagnostics.py` dumps the raw API payloads, because the models keep their raw resource.
 Names, emails, birthdays, chore summaries, and `share_token` (a working invite to the
-household) are redacted. A test asserts the password and email never appear in the output —
+household) are redacted, as are the stored token and the device fingerprint. A test asserts the password and email never appear in the output —
 redaction is the sort of thing that quietly breaks when a field is added upstream.
 
 ## Testing

@@ -2,6 +2,7 @@
 # name: test_diagnostics
   dict({
     'entry': dict({
+      'device_fingerprint': '**REDACTED**',
       'password': '**REDACTED**',
       'username': '**REDACTED**',
     }),
