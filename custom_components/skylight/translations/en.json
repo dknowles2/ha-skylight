@@ -301,6 +301,21 @@
     },
     "frame_not_loaded": {
       "message": "The Skylight frame for {device_id} is not currently loaded."
+    },
+    "invalid_date_range": {
+      "message": "The start date ({date_min}) must be on or before the end date ({date_max})."
+    },
+    "get_meal_sittings_failed": {
+      "message": "Could not load Skylight planned meals: {error}"
+    },
+    "empty_recipe_name": {
+      "message": "The recipe name cannot be blank."
+    },
+    "unknown_meal_category": {
+      "message": "No Skylight meal category matches “{meal_category}”."
+    },
+    "create_recipe_failed": {
+      "message": "Could not create the Skylight recipe: {error}"
     }
   },
   "options": {
@@ -399,6 +414,60 @@
         "device_id": {
           "name": "Frame",
           "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "get_meal_categories": {
+      "name": "Get meal categories",
+      "description": "Returns the meal planner categories configured on a Skylight frame (such as Breakfast, Lunch, Dinner, and Snack).",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "get_meal_sittings": {
+      "name": "Get planned meals",
+      "description": "Returns the meals planned on a Skylight frame within a date range.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "date_min": {
+          "name": "Start date",
+          "description": "First date to include (YYYY-MM-DD)."
+        },
+        "date_max": {
+          "name": "End date",
+          "description": "Last date to include (YYYY-MM-DD)."
+        }
+      }
+    },
+    "create_recipe": {
+      "name": "Create recipe",
+      "description": "Adds a new recipe to a Skylight frame's meal planner.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "summary": {
+          "name": "Recipe name",
+          "description": "The name of the recipe."
+        },
+        "meal_category": {
+          "name": "Meal category",
+          "description": "The meal category name (e.g. Dinner) or id."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Ingredients and instructions text."
+        },
+        "draft": {
+          "name": "Draft",
+          "description": "Whether to save the recipe as a draft."
         }
       }
     }

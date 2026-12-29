@@ -19,6 +19,7 @@ from pyskylight.models import (
     Device,
     Frame,
     ListItem,
+    MealCategory,
     Recipe,
     Reward,
     RewardPoint,
@@ -420,6 +421,37 @@ def _recipe(recipe_id: str, summary: str, ingredients: str) -> Recipe:
 
 
 @pytest.fixture
+def meal_categories() -> list[MealCategory]:
+    """Two meal planner categories on a frame (unsorted, to exercise sorting)."""
+    return [
+        MealCategory.from_resource(
+            {
+                "type": "meal_category",
+                "id": "300",
+                "attributes": {
+                    "label": "Dinner",
+                    "color": "#00526D",
+                    "enabled": True,
+                    "position": 2,
+                },
+            }
+        ),
+        MealCategory.from_resource(
+            {
+                "type": "meal_category",
+                "id": "301",
+                "attributes": {
+                    "label": "Breakfast",
+                    "color": "#F5A623",
+                    "enabled": True,
+                    "position": 0,
+                },
+            }
+        ),
+    ]
+
+
+@pytest.fixture
 def recipes() -> list[Recipe]:
     """Two recipes on the frame's meal planner."""
     return [
@@ -491,6 +523,7 @@ def mock_client(
     rewards: list[Reward],
     reward_points: list[RewardPoint],
     lists: list[SkylightList],
+    meal_categories: list[MealCategory],
     recipes: list[Recipe],
     calendar_events: list[CalendarEvent],
     countdowns: list[CalendarEvent],
@@ -518,7 +551,10 @@ def mock_client(
         client.get_rewards.return_value = rewards
         client.get_reward_points.return_value = reward_points
         client.get_lists.return_value = lists
+        client.get_meal_categories.return_value = meal_categories
         client.get_meal_recipes.return_value = recipes
+        client.get_meal_sittings.return_value = {"data": []}
+        client.create_meal_recipe.return_value = recipes[0]
         client.get_calendar_events.return_value = calendar_events
         client.get_countdowns.return_value = countdowns
         client.get_devices.return_value = devices

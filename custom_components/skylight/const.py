@@ -38,6 +38,17 @@ ATTR_NAME: Final = "name"
 # Frame-level read action returning configured calendar countdowns.
 SERVICE_GET_COUNTDOWNS: Final = "get_countdowns"
 
+# Meal planning actions (categories, sittings, recipe creation).
+SERVICE_GET_MEAL_CATEGORIES: Final = "get_meal_categories"
+SERVICE_GET_MEAL_SITTINGS: Final = "get_meal_sittings"
+SERVICE_CREATE_RECIPE: Final = "create_recipe"
+ATTR_DATE_MIN: Final = "date_min"
+ATTR_DATE_MAX: Final = "date_max"
+ATTR_SUMMARY: Final = "summary"
+ATTR_MEAL_CATEGORY: Final = "meal_category"
+ATTR_DESCRIPTION: Final = "description"
+ATTR_DRAFT: Final = "draft"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh
