@@ -51,3 +51,30 @@ get_recipes:
     entity:
       integration: skylight
       domain: todo
+
+rename_device:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+          entity:
+            integration: skylight
+            domain: binary_sensor
+    name:
+      required: true
+      example: Kitchen Calendar
+      selector:
+        text:
+
+delete_device:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+          entity:
+            integration: skylight
+            domain: binary_sensor

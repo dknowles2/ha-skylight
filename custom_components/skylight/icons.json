@@ -1,5 +1,16 @@
 {
   "entity": {
+    "binary_sensor": {
+      "currently_sleeping": {
+        "default": "mdi:power-sleep"
+      },
+      "sleep_mode_on": {
+        "default": "mdi:calendar-clock"
+      },
+      "activated": {
+        "default": "mdi:check-decagram-outline"
+      }
+    },
     "sensor": {
       "chores_due": {
         "default": "mdi:checkbox-blank-outline"
@@ -15,6 +26,9 @@
       },
       "sleep_sound": {
         "default": "mdi:music-note"
+      },
+      "slideshow_style": {
+        "default": "mdi:image-multiple-outline"
       },
       "lifetime_points": {
         "default": "mdi:star-outline"
@@ -77,6 +91,9 @@
       },
       "show_heart": {
         "default": "mdi:heart-outline"
+      },
+      "start_sound": {
+        "default": "mdi:volume-high"
       }
     },
     "number": {
@@ -115,6 +132,8 @@
     "award_points": "mdi:star-plus-outline",
     "deduct_points": "mdi:star-minus-outline",
     "add_recipe": "mdi:chef-hat",
-    "get_recipes": "mdi:book-open-variant"
+    "get_recipes": "mdi:book-open-variant",
+    "rename_device": "mdi:rename-box",
+    "delete_device": "mdi:delete-outline"
   }
 }

@@ -68,6 +68,7 @@ async def test_initial_states(
     assert hass.states.get(COLOR).state == "off"
     assert hass.states.get("number.kitchen_calendar_slideshow_speed").state == "10"
     assert hass.states.get("switch.kitchen_calendar_show_captions").state == "on"
+    assert hass.states.get("switch.kitchen_calendar_startup_sound").state == "on"
 
 
 @pytest.mark.parametrize(
@@ -94,6 +95,12 @@ async def test_initial_states(
             {"side_by_side": True},
         ),
         ("switch.kitchen_calendar_show_heart", SERVICE_TURN_ON, DEVICE_ID, {"show_heart": True}),
+        (
+            "switch.kitchen_calendar_startup_sound",
+            SERVICE_TURN_OFF,
+            DEVICE_ID,
+            {"start_sound": False},
+        ),
     ],
 )
 async def test_switches(

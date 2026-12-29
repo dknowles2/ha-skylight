@@ -29,6 +29,12 @@ ATTR_RECIPE: Final = "recipe"
 # them to resolve a name), so this answers from the coordinator, not the API.
 SERVICE_GET_RECIPES: Final = "get_recipes"
 
+# Device management actions targeting a physical Skylight display.
+SERVICE_RENAME_DEVICE: Final = "rename_device"
+SERVICE_DELETE_DEVICE: Final = "delete_device"
+ATTR_DEVICE_ID: Final = "device_id"
+ATTR_NAME: Final = "name"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

@@ -1,8 +1,8 @@
 """Switch platform for the Skylight integration.
 
-Toggles on a physical display. Every field here was verified writable against
-real hardware — but writable is not the same as supported, which is why some of
-them are built only for a Skylight Buddy. See `buddy_only`.
+Boolean toggles on a physical display. Most fields here were verified writable
+against real hardware (`start_sound` is exposed via `update_device` as well),
+and Buddy-only toggles are gated behind `buddy_only`.
 """
 
 from __future__ import annotations
@@ -60,6 +60,12 @@ SWITCH_TYPES: tuple[SkylightSwitchEntityDescription, ...] = (
         translation_key="show_heart",
         entity_category=EntityCategory.CONFIG,
         value_fn=lambda device: device.show_heart,
+    ),
+    SkylightSwitchEntityDescription(
+        key="start_sound",
+        translation_key="start_sound",
+        entity_category=EntityCategory.CONFIG,
+        value_fn=lambda device: device.start_sound,
     ),
 )
 
