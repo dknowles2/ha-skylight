@@ -18,9 +18,6 @@ request shapes, quirks — belongs in `pyskylight`, which is versioned and pinne
 `manifest.json`. If a fix is needed at the protocol level, it happens there and this repo
 bumps the requirement.
 
-The one exception is `auth.py`, the emailed-code sign-in (below). It belongs in
-`pyskylight` and should move there; it lives here until it does.
-
 ## Config entry
 
 `async_setup_entry` builds an authenticated client on Home Assistant's shared aiohttp
@@ -41,16 +38,15 @@ and coordinator die with the entry.
 
 Skylight answers a correct password with one of three things: a signed-in session, a
 six-digit code emailed to the account (`/auth/mfa_challenge`), or its updated terms
-(`/auth/terms_acceptance`). `pyskylight.PasswordAuth` only handles the first, so
-`auth.SkylightAuth` extends it:
+(`/auth/terms_acceptance`). The integration uses `pyskylight.SkylightAuth`:
 
-- It starts from the token stored in the entry and reports every new one through
-  `on_token`, which writes it back. Skylight rotates refresh tokens, so each one is kept;
-  a restart refreshes rather than signing in.
+- It starts from the token stored in the entry (serialised by `auth.py`) and reports
+  every new one through `on_token`, which writes it back. Skylight rotates refresh tokens,
+  so each one is kept; a restart refreshes rather than signing in.
 - A sign-in that starts in the background — no token, or the refresh token was refused —
   stops before `/auth/mfa_challenge/start`, the request that sends the email, and raises
-  `VerificationRequired`, an `AuthenticationError`, so the entry goes to reauth. A poll
-  never mails anyone a code.
+  `VerificationRequiredError`, an `AuthenticationError`, so the entry goes to reauth. A
+  poll never mails anyone a code.
 - `start_login()` is the interactive sign-in the config flow uses. When Skylight asks for a
   code it returns a `LoginChallenge` holding the half-signed-in session, and the flow's
   `verify` step submits the code or asks for another. Abandoning the flow closes it.
@@ -59,9 +55,6 @@ six-digit code emailed to the account (`/auth/mfa_challenge`), or its updated te
 
 The update listener compares options before reloading, because storing a token changes the
 entry's data and would otherwise reload the integration on every refresh.
-
-`tests/test_auth.py` runs it against a small fake of Skylight's sign-in pages, built from
-the flow as it was observed in November and December 2026.
 
 ## Coordinator
 

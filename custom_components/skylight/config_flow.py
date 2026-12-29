@@ -31,18 +31,18 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
-from pyskylight import Skylight
-from pyskylight.exceptions import AuthenticationError
-from pyskylight.models import Token
-
-from .auth import (
-    ChallengeExpired,
-    InvalidVerificationCode,
+from pyskylight import (
+    AuthenticationError,
+    ChallengeExpiredError,
+    InvalidVerificationCodeError,
     LoginChallenge,
+    Skylight,
     SkylightAuth,
-    TermsAcceptanceRequired,
-    token_to_dict,
+    TermsAcceptanceRequiredError,
+    Token,
 )
+
+from .auth import DEVICE_NAME, token_to_dict
 from .const import (
     CONF_DEVICE_FINGERPRINT,
     CONF_FRAMES,
@@ -113,12 +113,13 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data[CONF_USERNAME],
             self._data[CONF_PASSWORD],
             device_fingerprint=self._data[CONF_DEVICE_FINGERPRINT],
+            device_name=DEVICE_NAME,
             session=async_get_clientsession(self.hass),
         )
         self._token = None
         try:
             result = await self._auth.start_login()
-        except TermsAcceptanceRequired:
+        except TermsAcceptanceRequiredError:
             return {"base": "accept_terms"}
         except AuthenticationError:
             return {"base": "invalid_auth"}
@@ -232,11 +233,17 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the six-digit code Skylight emailed, and finish signing in."""
         errors: dict[str, str] = {}
-        if self._challenge is None:
+        if self._challenge is None and self._token is None:
             return self.async_abort(reason="code_expired")
 
         if user_input is not None:
-            result, errors = await self._async_use_code(self._challenge, user_input)
+            if self._token is not None:
+                # The code was already accepted on an earlier attempt, and only
+                # the final account check failed; retry that without re-submitting.
+                result, errors = await self._async_finish()
+            else:
+                assert self._challenge is not None
+                result, errors = await self._async_use_code(self._challenge, user_input)
             if result is not None:
                 return result
 
@@ -258,13 +265,16 @@ class SkylightConfigFlow(ConfigFlow, domain=DOMAIN):
                 await challenge.resend()
             else:
                 self._token = await challenge.submit(user_input.get(CONF_CODE) or "")
-        except InvalidVerificationCode:
+        except InvalidVerificationCodeError:
             errors = {CONF_CODE: "invalid_code"}
-        except (ChallengeExpired, TermsAcceptanceRequired) as err:
+        except (ChallengeExpiredError, TermsAcceptanceRequiredError) as err:
             # Skylight dropped the half-finished sign-in; it has to begin again
             # from the password (which mails a new code), or after the terms.
+            await challenge.close()
             self._challenge = None
-            reason = "accept_terms" if isinstance(err, TermsAcceptanceRequired) else "code_expired"
+            reason = (
+                "accept_terms" if isinstance(err, TermsAcceptanceRequiredError) else "code_expired"
+            )
             return self.async_abort(reason=reason), {}
         except AuthenticationError:
             errors = {"base": "invalid_auth"}

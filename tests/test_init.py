@@ -10,12 +10,13 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from pyskylight import SkylightAuth
 from pyskylight.exceptions import ApiError, AuthenticationError, NotAuthorizedError
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
 )
 
-from custom_components.skylight.auth import SkylightAuth, token_to_dict
+from custom_components.skylight.auth import token_to_dict
 from custom_components.skylight.const import (
     CONF_DEVICE_FINGERPRINT,
     CONF_TOKEN,

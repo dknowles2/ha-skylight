@@ -13,10 +13,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from pyskylight import Skylight
-from pyskylight.models import Token
+from pyskylight import Skylight, SkylightAuth, Token
 
-from .auth import SkylightAuth, token_from_dict, token_to_dict
+from .auth import DEVICE_NAME, token_from_dict, token_to_dict
 from .const import CONF_DEVICE_FINGERPRINT, CONF_FRAMES, CONF_TOKEN, DOMAIN
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
 from .frontend import async_register_card, async_remove_resources
@@ -55,6 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkylightConfigEntry) -> 
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
         device_fingerprint=entry.data[CONF_DEVICE_FINGERPRINT],
+        device_name=DEVICE_NAME,
         token=token_from_dict(entry.data.get(CONF_TOKEN)),
         on_token=_store_token,
         session=session,

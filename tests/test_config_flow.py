@@ -10,17 +10,18 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pyskylight.exceptions import ApiError, AuthenticationError
+from pyskylight import (
+    ApiError,
+    AuthenticationError,
+    ChallengeExpiredError,
+    InvalidVerificationCodeError,
+    LoginChallenge,
+    TermsAcceptanceRequiredError,
+)
 from pyskylight.models import User
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.skylight.auth import (
-    ChallengeExpired,
-    InvalidVerificationCode,
-    LoginChallenge,
-    TermsAcceptanceRequired,
-    token_to_dict,
-)
+from custom_components.skylight.auth import token_to_dict
 from custom_components.skylight.config_flow import SkylightConfigFlow
 from custom_components.skylight.const import CONF_DEVICE_FINGERPRINT, CONF_TOKEN, DOMAIN
 
@@ -159,7 +160,7 @@ async def test_a_code_is_asked_for_and_kept_out_of_the_entry(
     hass: HomeAssistant, mock_client: AsyncMock
 ) -> None:
     """When Skylight emails a code, the flow asks for it before creating the entry."""
-    challenge = code_challenge(InvalidVerificationCode("no"), TOKEN)
+    challenge = code_challenge(InvalidVerificationCodeError("no"), TOKEN)
     with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
@@ -202,8 +203,8 @@ async def test_a_new_code_can_be_requested(hass: HomeAssistant, mock_client: Asy
 
 
 async def test_an_expired_sign_in_aborts(hass: HomeAssistant, mock_client: AsyncMock) -> None:
-    """Skylight ending the half-finished sign-in has to be started again."""
-    challenge = code_challenge(ChallengeExpired("too late"))
+    """Skylight ending the half-finished sign-in closes it and has to start again."""
+    challenge = code_challenge(ChallengeExpiredError("too late"))
     with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
@@ -212,6 +213,47 @@ async def test_an_expired_sign_in_aborts(hass: HomeAssistant, mock_client: Async
         )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "code_expired"
+    challenge.close.assert_awaited_once()
+
+
+async def test_an_expired_resend_closes_and_aborts(
+    hass: HomeAssistant, mock_client: AsyncMock
+) -> None:
+    """If Skylight expires the challenge on resend, the session is closed and the flow aborts."""
+    challenge = code_challenge()
+    challenge.resend.side_effect = ChallengeExpiredError("too late")
+    with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"resend": True})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "code_expired"
+    challenge.close.assert_awaited_once()
+
+
+async def test_transient_finish_error_after_code_can_be_retried(
+    hass: HomeAssistant, mock_client: AsyncMock
+) -> None:
+    """Retrying after a transient get_user error finishes without re-submitting."""
+    user = mock_client.get_user.return_value
+    mock_client.get_user.side_effect = [aiohttp.ClientError(), user]
+    challenge = code_challenge(TOKEN)
+    with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "verify"
+        assert result["errors"] == {"base": "cannot_connect"}
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "123456"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_TOKEN] == token_to_dict(TOKEN)
+    challenge.submit.assert_awaited_once_with("123456")
 
 
 async def test_abandoning_the_code_step_closes_the_sign_in(
@@ -263,7 +305,7 @@ async def test_a_refused_password_is_reported(hass: HomeAssistant, mock_client: 
 
 async def test_updated_terms_are_explained(hass: HomeAssistant, mock_client: AsyncMock) -> None:
     """The form says to accept Skylight's terms, rather than "invalid authentication"."""
-    with patch(START_LOGIN, new=AsyncMock(side_effect=TermsAcceptanceRequired("terms"))):
+    with patch(START_LOGIN, new=AsyncMock(side_effect=TermsAcceptanceRequiredError("terms"))):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.FORM
@@ -324,7 +366,7 @@ async def test_updated_terms_after_the_code_abort(
     hass: HomeAssistant, mock_client: AsyncMock
 ) -> None:
     """Terms that turn up after the code end the flow with the explanation."""
-    challenge = code_challenge(TermsAcceptanceRequired("terms"))
+    challenge = code_challenge(TermsAcceptanceRequiredError("terms"))
     with patch(START_LOGIN, new=AsyncMock(return_value=challenge)):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)

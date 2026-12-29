@@ -490,8 +490,8 @@ def mock_client(
     with (
         patch("custom_components.skylight.Skylight", autospec=True) as init_client,
         patch("custom_components.skylight.config_flow.Skylight", autospec=True) as flow_client,
-        # The sign-in itself is covered against a fake Skylight in test_auth.py;
-        # here it simply succeeds without a code unless a test says otherwise.
+        # Sign-in protocol coverage lives in pyskylight; here it succeeds
+        # without a code unless a test says otherwise.
         patch(
             "custom_components.skylight.config_flow.SkylightAuth.start_login",
             autospec=True,
