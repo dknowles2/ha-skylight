@@ -32,11 +32,12 @@ documented mechanism stays: if it breaks, the cards still load the old way.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from pathlib import Path
 from typing import Any
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http.server import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -63,37 +64,44 @@ async def async_register_card(hass: HomeAssistant) -> None:
     reason: every real Home Assistant has both, but a chore chart that refuses
     to start because a card could not be served would be a poor trade.
     """
-    if hass.data.get(DATA_REGISTERED):
-        return
     if "frontend" not in hass.config.components or not hasattr(hass, "http"):
         _LOGGER.debug("Frontend not available; the Skylight card was not registered")
         return
-    hass.data[DATA_REGISTERED] = True
 
-    try:
-        await hass.http.async_register_static_paths(
-            [
-                StaticPathConfig(
-                    URL_BASE,
-                    str(Path(__file__).parent / "www"),
-                    # Cache: the URL carries the version, so a stale file cannot
-                    # survive an upgrade, and an unchanged one need not be
-                    # re-fetched.
-                    cache_headers=True,
-                )
-            ]
-        )
-    except (RuntimeError, ValueError) as err:
-        # Registering the same path twice raises; so does a path that has gone
-        # missing. Neither should stop the integration loading.
-        _LOGGER.warning("Could not serve the Skylight card: %s", err)
-        hass.data[DATA_REGISTERED] = False
-        return
+    if not hass.data.get(DATA_REGISTERED):
+        hass.data[DATA_REGISTERED] = True
+        try:
+            await hass.http.async_register_static_paths(
+                [
+                    StaticPathConfig(
+                        URL_BASE,
+                        str(Path(__file__).parent / "www"),
+                        cache_headers=False,
+                    )
+                ]
+            )
+        except (RuntimeError, ValueError) as err:
+            # Registering the same path twice raises; so does a path that has gone
+            # missing. Neither should stop the integration loading.
+            _LOGGER.warning("Could not serve the Skylight card: %s", err)
+            hass.data[DATA_REGISTERED] = False
+            return
 
     integration = await async_get_integration(hass, DOMAIN)
     for card in CARDS:
         add_extra_js_url(hass, _url(card, integration.version))
     await async_register_resources(hass, str(integration.version))
+
+
+async def async_unregister_card(hass: HomeAssistant) -> None:
+    """Stop loading the frontend scripts when the last config entry unloads."""
+    if not hass.data.get(DATA_REGISTERED) or "frontend" not in hass.config.components:
+        return
+
+    integration = await async_get_integration(hass, DOMAIN)
+    for card in CARDS:
+        with contextlib.suppress(KeyError):
+            remove_extra_js_url(hass, _url(card, integration.version))
 
 
 def _url(card: str, version: object) -> str:

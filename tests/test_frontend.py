@@ -642,6 +642,7 @@ async def test_the_card_is_served_and_registered(
     (configs,) = frontend.await_args.args
     assert configs[0].url_path == URL_BASE
     assert configs[0].path.endswith("/www")
+    assert configs[0].cache_headers is False
 
     urls = hass.data[DATA_EXTRA_MODULE_URL]
     # Every card needs its own url: the static path serves the directory, but
@@ -702,3 +703,46 @@ async def test_no_frontend_is_not_an_error(
 
     assert hass.states.get("todo.kitchen_alex_chores") is not None
     assert not hass.data.get(DATA_REGISTERED)
+
+
+async def test_unloading_the_last_entry_removes_the_extra_js_urls(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    frontend: AsyncMock,
+) -> None:
+    """Unloading the only entry cleans up `extra_module_url`, and reload restores it."""
+    await setup_integration(hass, mock_config_entry)
+    assert len(hass.data[DATA_EXTRA_MODULE_URL]) == len(CARDS)
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.data[DATA_EXTRA_MODULE_URL]
+
+    # Reloading adds the module URLs back without re-registering the static path.
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.data[DATA_EXTRA_MODULE_URL]) == len(CARDS)
+    frontend.assert_awaited_once()
+
+
+async def test_unloading_one_of_two_entries_keeps_the_extra_js_urls(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    frontend: AsyncMock,
+) -> None:
+    """Two accounts share one set of extra JS URLs until the last one unloads."""
+    await setup_integration(hass, mock_config_entry)
+    second = MockConfigEntry(domain=DOMAIN, data=mock_config_entry.data, unique_id="second")
+    second.add_to_hass(hass)
+    await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.data[DATA_EXTRA_MODULE_URL]) == len(CARDS)
+
+    assert await hass.config_entries.async_unload(second.entry_id)
+    await hass.async_block_till_done()
+    assert not hass.data[DATA_EXTRA_MODULE_URL]
