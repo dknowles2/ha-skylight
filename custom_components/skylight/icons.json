@@ -138,6 +138,9 @@
     "get_recipes": "mdi:book-open-variant",
     "rename_device": "mdi:rename-box",
     "delete_device": "mdi:delete-outline",
-    "get_countdowns": "mdi:calendar-clock"
+    "get_countdowns": "mdi:calendar-clock",
+    "get_meal_categories": "mdi:silverware-fork-knife",
+    "get_meal_sittings": "mdi:calendar-month",
+    "create_recipe": "mdi:book-plus-outline"
   }
 }

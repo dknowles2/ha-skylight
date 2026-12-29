@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Coroutine
 from dataclasses import replace
+from datetime import date, datetime
 from typing import Any
 
 import probatio
@@ -15,11 +16,20 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util.json import JsonValueType
 
 from .const import (
+    ATTR_DATE_MAX,
+    ATTR_DATE_MIN,
+    ATTR_DESCRIPTION,
     ATTR_DEVICE_ID,
+    ATTR_DRAFT,
+    ATTR_MEAL_CATEGORY,
     ATTR_NAME,
+    ATTR_SUMMARY,
     DOMAIN,
+    SERVICE_CREATE_RECIPE,
     SERVICE_DELETE_DEVICE,
     SERVICE_GET_COUNTDOWNS,
+    SERVICE_GET_MEAL_CATEGORIES,
+    SERVICE_GET_MEAL_SITTINGS,
     SERVICE_RENAME_DEVICE,
 )
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
@@ -42,6 +52,24 @@ _DELETE_DEVICE_SCHEMA = probatio.Schema(
 _FRAME_DEVICE_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DEVICE_ID): cv.string,
+    }
+)
+
+_GET_MEAL_SITTINGS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_DATE_MIN): cv.date,
+        probatio.Required(ATTR_DATE_MAX): cv.date,
+    }
+)
+
+_CREATE_RECIPE_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_SUMMARY): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_MEAL_CATEGORY): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_DESCRIPTION): cv.string,
+        probatio.Optional(ATTR_DRAFT): cv.boolean,
     }
 )
 
@@ -244,6 +272,106 @@ async def _async_handle_get_countdowns(hass: HomeAssistant, call: ServiceCall) -
     return {"countdowns": countdowns}
 
 
+async def _async_handle_get_meal_categories(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return the meal planner categories configured on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    categories = sorted(
+        coordinator.data[frame_id].meal_categories,
+        key=lambda cat: (cat.position is None, cat.position or 0, (cat.label or "").casefold()),
+    )
+    rows: list[JsonValueType] = [
+        {
+            "id": cat.id,
+            "label": cat.label or "",
+            "color": cat.color,
+            "enabled": cat.enabled,
+            "position": cat.position,
+        }
+        for cat in categories
+    ]
+    return {"meal_categories": rows}
+
+
+async def _async_handle_get_meal_sittings(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return planned meals in a date range for a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    raw_min: date = call.data[ATTR_DATE_MIN]
+    raw_max: date = call.data[ATTR_DATE_MAX]
+    # `cv.date` accepts `datetime` subclasses unchanged; normalize to plain `date`.
+    date_min = raw_min.date() if isinstance(raw_min, datetime) else raw_min
+    date_max = raw_max.date() if isinstance(raw_max, datetime) else raw_max
+    if date_min > date_max:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_date_range",
+            translation_placeholders={
+                "date_min": date_min.isoformat(),
+                "date_max": date_max.isoformat(),
+            },
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    sittings: JsonValueType = await _async_call(
+        "get_meal_sittings_failed",
+        coordinator.client.get_meal_sittings(frame_id, date_min, date_max),
+    )
+    return {"sittings": {} if sittings is None else sittings}
+
+
+async def _async_handle_create_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create a recipe on a Skylight frame's meal planner."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    summary: str = call.data[ATTR_SUMMARY].strip()
+    if not summary:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_recipe_name",
+        )
+    meal_category_input: str = call.data[ATTR_MEAL_CATEGORY].strip()
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    category = coordinator.data[frame_id].meal_category_named(meal_category_input)
+    if category is None:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_meal_category",
+            translation_placeholders={"meal_category": meal_category_input},
+        )
+
+    fields: dict[str, Any] = {}
+    if ATTR_DESCRIPTION in call.data:
+        fields["description"] = call.data[ATTR_DESCRIPTION]
+    if ATTR_DRAFT in call.data:
+        fields["draft"] = call.data[ATTR_DRAFT]
+
+    created = await _async_call(
+        "create_recipe_failed",
+        coordinator.client.create_meal_recipe(frame_id, summary, category.id, **fields),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        deduped = [r for r in frame_data.recipes if r.id != created.id]
+        data[frame_id] = replace(frame_data, recipes=[*deduped, created])
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+    if not call.return_response:
+        return None
+    return {
+        "recipe": {
+            "id": created.id,
+            "name": created.summary or "",
+            "description": created.description or "",
+            "draft": bool(created.draft),
+            "meal_category_id": created.meal_category_id or category.id,
+        }
+    }
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Register domain-level Skylight actions once."""
     if not hass.services.has_service(DOMAIN, SERVICE_RENAME_DEVICE):
@@ -281,4 +409,43 @@ def async_register_services(hass: HomeAssistant) -> None:
             _get_countdowns,
             schema=_FRAME_DEVICE_SCHEMA,
             supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_MEAL_CATEGORIES):
+
+        async def _get_meal_categories(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_get_meal_categories(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_MEAL_CATEGORIES,
+            _get_meal_categories,
+            schema=_FRAME_DEVICE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_MEAL_SITTINGS):
+
+        async def _get_meal_sittings(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_get_meal_sittings(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_MEAL_SITTINGS,
+            _get_meal_sittings,
+            schema=_GET_MEAL_SITTINGS_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CREATE_RECIPE):
+
+        async def _create_recipe(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_create_recipe(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CREATE_RECIPE,
+            _create_recipe,
+            schema=_CREATE_RECIPE_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
         )

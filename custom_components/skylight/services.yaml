@@ -86,3 +86,57 @@ get_countdowns:
       selector:
         device:
           integration: skylight
+
+get_meal_categories:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+get_meal_sittings:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    date_min:
+      required: true
+      example: "2026-08-07"
+      selector:
+        date:
+    date_max:
+      required: true
+      example: "2026-08-14"
+      selector:
+        date:
+
+create_recipe:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    summary:
+      required: true
+      example: Taco Night
+      selector:
+        text:
+    meal_category:
+      required: true
+      example: Dinner
+      selector:
+        text:
+    description:
+      required: false
+      example: "Ingredients:\n- Tortillas\n- Ground beef"
+      selector:
+        text:
+          multiline: true
+    draft:
+      required: false
+      selector:
+        boolean:

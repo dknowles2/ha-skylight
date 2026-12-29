@@ -21,6 +21,7 @@ from pyskylight.models import (
     ChoreGroups,
     Device,
     Frame,
+    MealCategory,
     Recipe,
     Reward,
     RewardPoint,
@@ -105,6 +106,7 @@ class FrameData:
     rewards: list[Reward] = field(default_factory=list)
     reward_points: list[RewardPoint] = field(default_factory=list)
     lists: list[SkylightList] = field(default_factory=list)
+    meal_categories: list[MealCategory] = field(default_factory=list)
     recipes: list[Recipe] = field(default_factory=list)
     calendar_events: list[CalendarEvent] = field(default_factory=list)
     countdowns: list[CalendarEvent] = field(default_factory=list)
@@ -143,6 +145,20 @@ class FrameData:
         """
         wanted = name.strip().casefold()
         return [recipe for recipe in self.recipes if (recipe.summary or "").casefold() == wanted]
+
+    def meal_category_named(self, name_or_id: str) -> MealCategory | None:
+        """Resolve a meal category by id or case-insensitive label."""
+        needle = name_or_id.strip()
+        if not needle:
+            return None
+        for category in self.meal_categories:
+            if category.id and category.id == needle:
+                return category
+        folded = needle.casefold()
+        for category in self.meal_categories:
+            if category.id and (category.label or "").strip().casefold() == folded:
+                return category
+        return None
 
     @property
     def profiles(self) -> list[Category]:
@@ -339,6 +355,7 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
                 frame.id, redeemed_at_min=dt_util.utcnow() - REWARD_LOOKBACK
             ),
             reward_points=await self.client.get_reward_points(frame.id),
+            meal_categories=await self.client.get_meal_categories(frame.id),
             recipes=await self.client.get_meal_recipes(frame.id),
             devices=await self.client.get_devices(frame.id),
             hardware_model=await self._hardware_model(frame.id),
