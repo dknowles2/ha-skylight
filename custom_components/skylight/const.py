@@ -49,6 +49,19 @@ ATTR_MEAL_CATEGORY: Final = "meal_category"
 ATTR_DESCRIPTION: Final = "description"
 ATTR_DRAFT: Final = "draft"
 
+# Photo (message) and album actions.
+SERVICE_GET_MESSAGES: Final = "get_messages"
+SERVICE_UPDATE_MESSAGE_CAPTION: Final = "update_message_caption"
+SERVICE_DELETE_MESSAGE: Final = "delete_message"
+SERVICE_GET_ALBUMS: Final = "get_albums"
+SERVICE_CREATE_ALBUM: Final = "create_album"
+SERVICE_DELETE_ALBUM: Final = "delete_album"
+ATTR_PAGE: Final = "page"
+ATTR_MESSAGE_ID: Final = "message_id"
+ATTR_CAPTION: Final = "caption"
+ATTR_ALBUM_ID: Final = "album_id"
+ATTR_TITLE: Final = "title"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

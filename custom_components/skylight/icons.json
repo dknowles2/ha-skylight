@@ -127,6 +127,14 @@
     "select": {
       "nightlight_color": {
         "default": "mdi:palette"
+      },
+      "current_album": {
+        "default": "mdi:image-album"
+      }
+    },
+    "image": {
+      "latest_photo": {
+        "default": "mdi:image-outline"
       }
     }
   },
@@ -141,6 +149,12 @@
     "get_countdowns": "mdi:calendar-clock",
     "get_meal_categories": "mdi:silverware-fork-knife",
     "get_meal_sittings": "mdi:calendar-month",
-    "create_recipe": "mdi:book-plus-outline"
+    "create_recipe": "mdi:book-plus-outline",
+    "get_messages": "mdi:image-multiple",
+    "update_message_caption": "mdi:comment-edit-outline",
+    "delete_message": "mdi:image-remove",
+    "get_albums": "mdi:image-album",
+    "create_album": "mdi:folder-plus-outline",
+    "delete_album": "mdi:folder-remove-outline"
   }
 }

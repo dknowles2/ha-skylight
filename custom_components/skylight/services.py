@@ -16,23 +16,39 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util.json import JsonValueType
 
 from .const import (
+    ATTR_ALBUM_ID,
+    ATTR_CAPTION,
     ATTR_DATE_MAX,
     ATTR_DATE_MIN,
     ATTR_DESCRIPTION,
     ATTR_DEVICE_ID,
     ATTR_DRAFT,
     ATTR_MEAL_CATEGORY,
+    ATTR_MESSAGE_ID,
     ATTR_NAME,
+    ATTR_PAGE,
     ATTR_SUMMARY,
+    ATTR_TITLE,
     DOMAIN,
+    SERVICE_CREATE_ALBUM,
     SERVICE_CREATE_RECIPE,
+    SERVICE_DELETE_ALBUM,
     SERVICE_DELETE_DEVICE,
+    SERVICE_DELETE_MESSAGE,
+    SERVICE_GET_ALBUMS,
     SERVICE_GET_COUNTDOWNS,
     SERVICE_GET_MEAL_CATEGORIES,
     SERVICE_GET_MEAL_SITTINGS,
+    SERVICE_GET_MESSAGES,
     SERVICE_RENAME_DEVICE,
+    SERVICE_UPDATE_MESSAGE_CAPTION,
 )
-from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
+from .coordinator import (
+    SkylightConfigEntry,
+    SkylightDataUpdateCoordinator,
+    parse_album,
+    parse_albums,
+)
 from .errors import SKYLIGHT_CONNECTION_ERRORS, describe
 from .sensor import countdown_rows
 
@@ -70,6 +86,44 @@ _CREATE_RECIPE_SCHEMA = probatio.Schema(
         probatio.Required(ATTR_MEAL_CATEGORY): probatio.All(cv.string, probatio.Length(min=1)),
         probatio.Optional(ATTR_DESCRIPTION): cv.string,
         probatio.Optional(ATTR_DRAFT): cv.boolean,
+    }
+)
+
+_GET_MESSAGES_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Optional(ATTR_PAGE, default=1): probatio.All(
+            cv.positive_int, probatio.Range(min=1)
+        ),
+    }
+)
+
+_UPDATE_MESSAGE_CAPTION_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_MESSAGE_ID): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_CAPTION, default=""): cv.string,
+    }
+)
+
+_DELETE_MESSAGE_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_MESSAGE_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_CREATE_ALBUM_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_TITLE): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_DELETE_ALBUM_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_ALBUM_ID): probatio.All(cv.string, probatio.Length(min=1)),
     }
 )
 
@@ -372,6 +426,154 @@ async def _async_handle_create_recipe(hass: HomeAssistant, call: ServiceCall) ->
     }
 
 
+async def _async_handle_get_messages(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return one page of photos (messages) on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    page: int = call.data[ATTR_PAGE]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    messages = await _async_call(
+        "get_messages_failed",
+        coordinator.client.get_messages(frame_id, page=page),
+    )
+    rows: list[JsonValueType] = [
+        {
+            "id": message.id,
+            "caption": message.caption,
+            "asset_type": message.asset_type,
+            "asset_url": message.asset_url,
+            "thumbnail_url": message.thumbnail_url,
+            "created_at": message.created_at.isoformat() if message.created_at else None,
+            "comments_count": message.comments_count,
+        }
+        for message in messages
+        if message.destroyed_at is None
+    ]
+    return {"messages": rows}
+
+
+async def _async_handle_update_message_caption(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Update the caption of a photo on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    message_id: str = call.data[ATTR_MESSAGE_ID].strip()
+    if not message_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_message_id",
+        )
+    caption: str = call.data[ATTR_CAPTION]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "update_message_caption_failed",
+        coordinator.client.update_message_caption(frame_id, message_id, caption),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if (
+        frame_data is not None
+        and frame_data.latest_message is not None
+        and frame_data.latest_message.id == message_id
+    ):
+        data = dict(coordinator.data)
+        data[frame_id] = replace(
+            frame_data,
+            latest_message=replace(frame_data.latest_message, caption=caption),
+        )
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_delete_message(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Delete a photo from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    message_id: str = call.data[ATTR_MESSAGE_ID].strip()
+    if not message_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_message_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_message_failed",
+        coordinator.client.delete_message(frame_id, message_id),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if (
+        frame_data is not None
+        and frame_data.latest_message is not None
+        and frame_data.latest_message.id == message_id
+    ):
+        data = dict(coordinator.data)
+        data[frame_id] = replace(frame_data, latest_message=None)
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_get_albums(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return photo albums configured on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    payload = await _async_call(
+        "get_albums_failed",
+        coordinator.client.get_albums(frame_id),
+    )
+    albums: list[JsonValueType] = [
+        {"id": album["id"], "title": album["title"]} for album in parse_albums(payload)
+    ]
+    return {"albums": albums}
+
+
+async def _async_handle_create_album(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create a photo album on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    title: str = call.data[ATTR_TITLE].strip()
+    if not title:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_album_title",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    created_payload = await _async_call(
+        "create_album_failed",
+        coordinator.client.create_album(frame_id, title),
+    )
+    album = parse_album(created_payload, fallback_title=title)
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None and album:
+        data = dict(coordinator.data)
+        deduped = [existing for existing in frame_data.albums if existing["id"] != album["id"]]
+        data[frame_id] = replace(frame_data, albums=[*deduped, album])
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    normalized: dict[str, JsonValueType] = dict(album)
+    return {"album": normalized}
+
+
+async def _async_handle_delete_album(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Delete a photo album from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    album_id: str = call.data[ATTR_ALBUM_ID].strip()
+    if not album_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_album_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_album_failed",
+        coordinator.client.delete_album(frame_id, album_id),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        data[frame_id] = replace(
+            frame_data,
+            albums=[existing for existing in frame_data.albums if existing["id"] != album_id],
+        )
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Register domain-level Skylight actions once."""
     if not hass.services.has_service(DOMAIN, SERVICE_RENAME_DEVICE):
@@ -448,4 +650,79 @@ def async_register_services(hass: HomeAssistant) -> None:
             _create_recipe,
             schema=_CREATE_RECIPE_SCHEMA,
             supports_response=SupportsResponse.OPTIONAL,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_MESSAGES):
+
+        async def _get_messages(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_get_messages(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_MESSAGES,
+            _get_messages,
+            schema=_GET_MESSAGES_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_UPDATE_MESSAGE_CAPTION):
+
+        async def _update_message_caption(call: ServiceCall) -> None:
+            await _async_handle_update_message_caption(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_UPDATE_MESSAGE_CAPTION,
+            _update_message_caption,
+            schema=_UPDATE_MESSAGE_CAPTION_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_MESSAGE):
+
+        async def _delete_message(call: ServiceCall) -> None:
+            await _async_handle_delete_message(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_DELETE_MESSAGE,
+            _delete_message,
+            schema=_DELETE_MESSAGE_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_GET_ALBUMS):
+
+        async def _get_albums(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_get_albums(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_GET_ALBUMS,
+            _get_albums,
+            schema=_FRAME_DEVICE_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CREATE_ALBUM):
+
+        async def _create_album(call: ServiceCall) -> ServiceResponse:
+            return await _async_handle_create_album(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CREATE_ALBUM,
+            _create_album,
+            schema=_CREATE_ALBUM_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_ALBUM):
+
+        async def _delete_album(call: ServiceCall) -> None:
+            await _async_handle_delete_album(hass, call)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_DELETE_ALBUM,
+            _delete_album,
+            schema=_DELETE_ALBUM_SCHEMA,
         )

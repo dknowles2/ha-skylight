@@ -140,3 +140,85 @@ create_recipe:
       required: false
       selector:
         boolean:
+
+get_messages:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    page:
+      required: false
+      default: 1
+      example: 1
+      selector:
+        number:
+          min: 1
+          mode: box
+
+update_message_caption:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    message_id:
+      required: true
+      example: "12345"
+      selector:
+        text:
+    caption:
+      required: false
+      default: ""
+      example: Summer vacation
+      selector:
+        text:
+
+delete_message:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    message_id:
+      required: true
+      example: "12345"
+      selector:
+        text:
+
+get_albums:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+create_album:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    title:
+      required: true
+      example: Family Trip
+      selector:
+        text:
+
+delete_album:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    album_id:
+      required: true
+      example: "42"
+      selector:
+        text:
