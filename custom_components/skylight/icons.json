@@ -159,6 +159,10 @@
     "create_list": "mdi:playlist-plus",
     "update_list": "mdi:playlist-edit",
     "delete_list": "mdi:playlist-remove",
-    "move_list_items_to_section": "mdi:format-list-group"
+    "move_list_items_to_section": "mdi:format-list-group",
+    "create_chores": "mdi:checkbox-multiple-marked-outline",
+    "search_chores": "mdi:magnify",
+    "get_task_notification_settings": "mdi:bell-outline",
+    "update_task_notification_settings": "mdi:bell-cog-outline"
   }
 }

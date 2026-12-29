@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 
 import probatio
@@ -13,8 +13,9 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
-from pyskylight.models import ListKind, SkylightList
+from pyskylight.models import Chore, ListKind, SkylightList
 
 from .const import (
     ATTR_ALBUM_ID,
@@ -26,6 +27,7 @@ from .const import (
     ATTR_DESCRIPTION,
     ATTR_DEVICE_ID,
     ATTR_DRAFT,
+    ATTR_EMOJI_ICON,
     ATTR_HIDE_ON_DEVICE,
     ATTR_ITEM_IDS,
     ATTR_KIND,
@@ -35,11 +37,21 @@ from .const import (
     ATTR_MESSAGE_ID,
     ATTR_NAME,
     ATTR_PAGE,
+    ATTR_PROFILES,
+    ATTR_QUERY,
+    ATTR_RECURRENCE_SET,
+    ATTR_RECURRING,
+    ATTR_REWARD_POINTS,
+    ATTR_ROUTINE,
     ATTR_SECTION,
+    ATTR_SETTINGS,
+    ATTR_START,
+    ATTR_START_TIME,
     ATTR_SUMMARY,
     ATTR_TITLE,
     DOMAIN,
     SERVICE_CREATE_ALBUM,
+    SERVICE_CREATE_CHORES,
     SERVICE_CREATE_LIST,
     SERVICE_CREATE_RECIPE,
     SERVICE_DELETE_ALBUM,
@@ -51,10 +63,13 @@ from .const import (
     SERVICE_GET_MEAL_CATEGORIES,
     SERVICE_GET_MEAL_SITTINGS,
     SERVICE_GET_MESSAGES,
+    SERVICE_GET_TASK_NOTIFICATION_SETTINGS,
     SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
     SERVICE_RENAME_DEVICE,
+    SERVICE_SEARCH_CHORES,
     SERVICE_UPDATE_LIST,
     SERVICE_UPDATE_MESSAGE_CAPTION,
+    SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS,
 )
 from .coordinator import (
     SkylightConfigEntry,
@@ -177,6 +192,37 @@ _MOVE_LIST_ITEMS_TO_SECTION_SCHEMA = probatio.Schema(
             cv.ensure_list, [cv.string], probatio.Length(min=1)
         ),
         probatio.Optional(ATTR_SECTION, default=""): cv.string,
+    }
+)
+
+_CREATE_CHORES_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_SUMMARY): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_PROFILES): probatio.All(
+            cv.ensure_list, [cv.string], probatio.Length(min=1)
+        ),
+        probatio.Optional(ATTR_START): cv.date,
+        probatio.Optional(ATTR_START_TIME): cv.time,
+        probatio.Optional(ATTR_RECURRING): cv.boolean,
+        probatio.Optional(ATTR_RECURRENCE_SET): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Optional(ATTR_REWARD_POINTS): cv.positive_int,
+        probatio.Optional(ATTR_EMOJI_ICON): cv.string,
+        probatio.Optional(ATTR_ROUTINE): cv.boolean,
+    }
+)
+
+_SEARCH_CHORES_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_QUERY): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_UPDATE_SETTINGS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_SETTINGS): dict,
     }
 )
 
@@ -824,6 +870,183 @@ async def _async_handle_move_list_items_to_section(hass: HomeAssistant, call: Se
     await coordinator.async_request_refresh()
 
 
+def _validate_kwargs_dict(
+    raw: dict[Any, Any],
+    *,
+    reserved: frozenset[str] = frozenset({"self", "frame_id"}),
+) -> dict[str, Any]:
+    """Validate a caller-supplied mapping before unpacking it as `**kwargs`."""
+    if not raw:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="no_fields_to_update",
+        )
+    cleaned: dict[str, Any] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key.strip() or key.strip() in reserved:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_settings_key",
+                translation_placeholders={"key": str(key)},
+            )
+        cleaned[key.strip()] = value
+    return cleaned
+
+
+def _serialize_chore(chore: Chore) -> dict[str, JsonValueType]:
+    """Serialize a Chore for an action response."""
+    return {
+        "id": chore.id,
+        "chore_id": chore.chore_id,
+        "summary": chore.summary or "",
+        "description": chore.description,
+        "status": chore.status,
+        "completed": chore.completed,
+        "start": chore.start.isoformat() if chore.start else None,
+        "start_time": chore.start_time,
+        "recurring": chore.recurring,
+        "recurrence_set": list(chore.recurrence_set),
+        "reward_points": chore.reward_points,
+        "emoji_icon": chore.emoji_icon,
+        "routine": chore.routine,
+        "category_id": chore.category_id,
+        "up_for_grabs": chore.up_for_grabs,
+    }
+
+
+def _resolve_profile_ids(
+    coordinator: SkylightDataUpdateCoordinator,
+    frame_id: str,
+    raw_profiles: list[str],
+) -> list[str]:
+    """Resolve and deduplicate profile names/ids to Skylight category ids."""
+    frame_data = coordinator.data[frame_id]
+    category_ids: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_profiles:
+        profile = frame_data.profile_named(raw)
+        if profile is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_profile",
+                translation_placeholders={"profile": raw.strip()},
+            )
+        if profile.id not in seen:
+            seen.add(profile.id)
+            category_ids.append(profile.id)
+    return category_ids
+
+
+async def _async_handle_create_chores(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create the same chore for one or more family profiles at once."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    summary: str = call.data[ATTR_SUMMARY].strip()
+    if not summary:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_chore_summary",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    category_ids = _resolve_profile_ids(coordinator, frame_id, call.data[ATTR_PROFILES])
+
+    start_val: date | None = call.data.get(ATTR_START)
+    if isinstance(start_val, datetime):
+        start_val = dt_util.as_local(start_val).date()
+    start_time_val: time | None = call.data.get(ATTR_START_TIME)
+    start_time = start_time_val.strftime("%H:%M") if start_time_val is not None else None
+
+    recurrence_set: list[str] | None = None
+    if ATTR_RECURRENCE_SET in call.data:
+        raw_rules: list[str] = call.data[ATTR_RECURRENCE_SET]
+        if not raw_rules:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_recurrence_rule",
+            )
+        recurrence_set = []
+        for rule in raw_rules:
+            stripped_rule = rule.strip()
+            if not stripped_rule:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="invalid_recurrence_rule",
+                )
+            recurrence_set.append(stripped_rule)
+
+    attrs: dict[str, Any] = {}
+    for key in (ATTR_REWARD_POINTS, ATTR_EMOJI_ICON, ATTR_ROUTINE):
+        if key in call.data:
+            attrs[key] = call.data[key]
+
+    created = await _async_call(
+        "create_chore_failed",
+        coordinator.client.create_chores(
+            frame_id,
+            summary,
+            category_ids,
+            start=start_val,
+            start_time=start_time,
+            recurring=call.data.get(ATTR_RECURRING),
+            recurrence_set=recurrence_set,
+            **attrs,
+        ),
+    )
+    # Rely on refresh rather than splicing unconditionally so future-dated
+    # chores do not violate FrameData.chores's current-window invariant.
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    chores_out: list[JsonValueType] = [_serialize_chore(chore) for chore in created]
+    return {"chores": chores_out}
+
+
+async def _async_handle_search_chores(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Search chores on a Skylight frame by text."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    query: str = call.data[ATTR_QUERY].strip()
+    if not query:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_search_query",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    matches = await _async_call(
+        "search_chores_failed",
+        coordinator.client.search_chores(frame_id, query),
+    )
+    chores_out: list[JsonValueType] = [_serialize_chore(chore) for chore in matches]
+    return {"chores": chores_out}
+
+
+async def _async_handle_get_task_notification_settings(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return task notification settings for a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    settings: JsonValueType = await _async_call(
+        "get_task_notification_settings_failed",
+        coordinator.client.get_task_notification_settings(frame_id),
+    )
+    return {"settings": {} if settings is None else settings}
+
+
+async def _async_handle_update_task_notification_settings(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update task notification settings for a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    settings_in = _validate_kwargs_dict(call.data[ATTR_SETTINGS])
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    updated: JsonValueType = await _async_call(
+        "update_task_notification_settings_failed",
+        coordinator.client.update_task_notification_settings(frame_id, **settings_in),
+    )
+    if not call.return_response:
+        return None
+    return {"settings": {} if updated is None else updated}
+
+
 _SERVICE_SPECS: tuple[
     tuple[
         str,
@@ -928,6 +1151,30 @@ _SERVICE_SPECS: tuple[
         _async_handle_move_list_items_to_section,
         _MOVE_LIST_ITEMS_TO_SECTION_SCHEMA,
         SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_CREATE_CHORES,
+        _async_handle_create_chores,
+        _CREATE_CHORES_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_SEARCH_CHORES,
+        _async_handle_search_chores,
+        _SEARCH_CHORES_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_TASK_NOTIFICATION_SETTINGS,
+        _async_handle_get_task_notification_settings,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS,
+        _async_handle_update_task_notification_settings,
+        _UPDATE_SETTINGS_SCHEMA,
+        SupportsResponse.OPTIONAL,
     ),
 )
 

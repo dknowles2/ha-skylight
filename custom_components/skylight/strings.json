@@ -381,6 +381,30 @@
     },
     "move_list_items_to_section_failed": {
       "message": "Could not move the Skylight list items to the section: {error}"
+    },
+    "unknown_profile": {
+      "message": "No Skylight family profile matches “{profile}”."
+    },
+    "empty_chore_summary": {
+      "message": "The chore name cannot be blank."
+    },
+    "empty_search_query": {
+      "message": "The search query cannot be blank."
+    },
+    "search_chores_failed": {
+      "message": "Could not search Skylight chores: {error}"
+    },
+    "get_task_notification_settings_failed": {
+      "message": "Could not load Skylight task notification settings: {error}"
+    },
+    "update_task_notification_settings_failed": {
+      "message": "Could not update Skylight task notification settings: {error}"
+    },
+    "invalid_recurrence_rule": {
+      "message": "Each recurrence rule must be a non-empty RRULE string."
+    },
+    "invalid_settings_key": {
+      "message": "“{key}” is not a valid setting name."
     }
   },
   "options": {
@@ -713,6 +737,90 @@
         "section": {
           "name": "Section",
           "description": "Target section name (leave blank to clear)."
+        }
+      }
+    },
+    "create_chores": {
+      "name": "Create chores for multiple profiles",
+      "description": "Creates the same chore for one or more family profiles at once.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "summary": {
+          "name": "Chore name",
+          "description": "The title of the chore."
+        },
+        "profiles": {
+          "name": "Profiles",
+          "description": "Family profile names or category ids to assign the chore to."
+        },
+        "start": {
+          "name": "Start date",
+          "description": "Date the chore is due (YYYY-MM-DD)."
+        },
+        "start_time": {
+          "name": "Time of day",
+          "description": "Time of day for timed chores."
+        },
+        "recurring": {
+          "name": "Recurring",
+          "description": "Whether the chore repeats."
+        },
+        "recurrence_set": {
+          "name": "Recurrence rules",
+          "description": "List of RRULE strings for repeating chores."
+        },
+        "reward_points": {
+          "name": "Reward points",
+          "description": "Stars earned when completing the chore."
+        },
+        "emoji_icon": {
+          "name": "Emoji icon",
+          "description": "Emoji displayed next to the chore."
+        },
+        "routine": {
+          "name": "Routine",
+          "description": "Whether the chore belongs to a routine."
+        }
+      }
+    },
+    "search_chores": {
+      "name": "Search chores",
+      "description": "Searches chores on a Skylight frame by text.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "query": {
+          "name": "Query",
+          "description": "Text to search for."
+        }
+      }
+    },
+    "get_task_notification_settings": {
+      "name": "Get task notification settings",
+      "description": "Returns the task notification settings for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "update_task_notification_settings": {
+      "name": "Update task notification settings",
+      "description": "Updates task notification settings for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "settings": {
+          "name": "Settings",
+          "description": "Dictionary of task notification fields to update."
         }
       }
     }
