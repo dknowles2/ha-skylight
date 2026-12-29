@@ -4,6 +4,8 @@ name: Release Drafter
 # is publishing the draft rather than writing notes after the fact. Publishing
 # creates the tag, which is what release.yml waits for.
 on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
   push:
     branches: [main]
   # Daily, for two things a push does not cover. Dependabot's pull requests are
@@ -17,13 +19,22 @@ on:
 permissions:
   contents: read
 
-# One at a time, so two runs never write the draft at once.
-concurrency:
-  group: ${{ github.workflow }}
-
 jobs:
-  draft:
+  autolabel:
+    if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read # to read .github/release-drafter.yml
+      pull-requests: write # to apply labels
+    steps:
+      - uses: release-drafter/release-drafter/autolabeler@v8.0.0
+
+  draft:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    # One at a time, so two runs never write the draft at once.
+    concurrency:
+      group: ${{ github.workflow }}-draft
     permissions:
       contents: write # the draft release is a write
       pull-requests: read # to categorise merged PRs
