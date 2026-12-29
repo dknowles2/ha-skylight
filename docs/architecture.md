@@ -429,9 +429,10 @@ leaves `-95`, and lowers `lifetime_points_earned` to match. That is why the life
 is `TOTAL` and not `TOTAL_INCREASING` — Home Assistant reads a fall in the latter as a
 counter reset and would corrupt the statistics.
 
-Creating, editing and deleting rewards is left to the frame. `create_rewards` wants
-explicit `category_ids`, and this is a parent-configures, child-redeems feature; redemption
-is the part worth having here.
+Creating, deleting, and unredeeming rewards are exposed as domain actions
+(`skylight.create_rewards`, `skylight.delete_reward`, and
+`skylight.unredeem_reward`) for automations and scripts, while editing the point
+price lives directly on each reward's `number` entity.
 
 ## Events
 

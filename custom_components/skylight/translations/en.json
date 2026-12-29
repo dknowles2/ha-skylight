@@ -405,6 +405,21 @@
     },
     "invalid_settings_key": {
       "message": "“{key}” is not a valid setting name."
+    },
+    "empty_reward_name": {
+      "message": "The reward name cannot be blank."
+    },
+    "empty_reward_id": {
+      "message": "The reward id cannot be blank."
+    },
+    "create_rewards_failed": {
+      "message": "Could not create the Skylight reward: {error}"
+    },
+    "delete_reward_failed": {
+      "message": "Could not delete the Skylight reward: {error}"
+    },
+    "unredeem_reward_failed": {
+      "message": "Could not undo the Skylight reward redemption: {error}"
     }
   },
   "options": {
@@ -821,6 +836,68 @@
         "settings": {
           "name": "Settings",
           "description": "Dictionary of task notification fields to update."
+        }
+      }
+    },
+    "create_rewards": {
+      "name": "Create rewards",
+      "description": "Creates a reward for one or more family profiles on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "name": {
+          "name": "Reward name",
+          "description": "The name of the reward."
+        },
+        "point_value": {
+          "name": "Point cost",
+          "description": "How many points the reward costs."
+        },
+        "profiles": {
+          "name": "Profiles",
+          "description": "Family profile names or category ids that can redeem this reward."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Optional description for the reward."
+        },
+        "emoji_icon": {
+          "name": "Emoji icon",
+          "description": "Optional emoji displayed with the reward."
+        },
+        "respawn_on_redemption": {
+          "name": "Respawn on redemption",
+          "description": "Whether the reward reappears after being redeemed."
+        }
+      }
+    },
+    "delete_reward": {
+      "name": "Delete reward",
+      "description": "Deletes a reward from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "reward_id": {
+          "name": "Reward ID",
+          "description": "The id of the reward to delete."
+        }
+      }
+    },
+    "unredeem_reward": {
+      "name": "Unredeem reward",
+      "description": "Undoes the redemption of a Skylight reward.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "reward_id": {
+          "name": "Reward ID",
+          "description": "The id of the redeemed reward."
         }
       }
     }

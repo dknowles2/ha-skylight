@@ -163,6 +163,9 @@
     "create_chores": "mdi:checkbox-multiple-marked-outline",
     "search_chores": "mdi:magnify",
     "get_task_notification_settings": "mdi:bell-outline",
-    "update_task_notification_settings": "mdi:bell-cog-outline"
+    "update_task_notification_settings": "mdi:bell-cog-outline",
+    "create_rewards": "mdi:gift-outline",
+    "delete_reward": "mdi:gift-off-outline",
+    "unredeem_reward": "mdi:undo-variant"
   }
 }
