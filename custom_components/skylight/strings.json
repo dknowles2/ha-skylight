@@ -96,6 +96,9 @@
       },
       "other_chores_progress": {
         "name": "{profile} other chores progress"
+      },
+      "next_countdown": {
+        "name": "Next countdown"
       }
     },
     "calendar": {
@@ -292,6 +295,12 @@
     },
     "delete_device_failed": {
       "message": "Could not remove the Skylight display: {error}"
+    },
+    "not_a_skylight_frame": {
+      "message": "{device_id} is not a Skylight frame or display."
+    },
+    "frame_not_loaded": {
+      "message": "The Skylight frame for {device_id} is not currently loaded."
     }
   },
   "options": {
@@ -380,6 +389,16 @@
         "device_id": {
           "name": "Display",
           "description": "The physical Skylight display to remove."
+        }
+      }
+    },
+    "get_countdowns": {
+      "name": "Get countdowns",
+      "description": "Returns the calendar countdown events configured on a Skylight frame, including days remaining.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
         }
       }
     }

@@ -107,6 +107,7 @@ class FrameData:
     lists: list[SkylightList] = field(default_factory=list)
     recipes: list[Recipe] = field(default_factory=list)
     calendar_events: list[CalendarEvent] = field(default_factory=list)
+    countdowns: list[CalendarEvent] = field(default_factory=list)
     devices: list[Device] = field(default_factory=list)
     hardware_model: str | None = None
 
@@ -328,6 +329,7 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
         charted = await self.client.get_chores(
             frame.id, after=today, before=today, include_late=True
         )
+        timezone = frame.timezone or str(dt_util.DEFAULT_TIME_ZONE)
         return FrameData(
             frame=frame,
             categories=await self.client.get_categories(frame.id),
@@ -349,8 +351,9 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
                 frame.id,
                 today,
                 today + CALENDAR_LOOKAHEAD,
-                timezone=frame.timezone or str(dt_util.DEFAULT_TIME_ZONE),
+                timezone=timezone,
             ),
+            countdowns=await self.client.get_countdowns(frame.id, timezone),
         )
 
     async def _hardware_model(self, frame_id: str) -> str | None:

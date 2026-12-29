@@ -35,6 +35,9 @@ SERVICE_DELETE_DEVICE: Final = "delete_device"
 ATTR_DEVICE_ID: Final = "device_id"
 ATTR_NAME: Final = "name"
 
+# Frame-level read action returning configured calendar countdowns.
+SERVICE_GET_COUNTDOWNS: Final = "get_countdowns"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh
