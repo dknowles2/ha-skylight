@@ -39,7 +39,10 @@
 # name: test_all_entities[todo.kitchen_alex_chores-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'category_id': '77',
+      'color': '#00526D',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen Alex chores',
+      'selected_for_chore_chart': None,
       <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 127>,
     }),
     'context': <ANY>,
@@ -148,7 +151,10 @@
 # name: test_all_entities[todo.kitchen_sam_chores-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'category_id': '78',
+      'color': '#00526D',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen Sam chores',
+      'selected_for_chore_chart': None,
       <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 127>,
     }),
     'context': <ANY>,

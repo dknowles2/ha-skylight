@@ -32,7 +32,11 @@ from .const import (
     SERVICE_ADD_RECIPE,
     SERVICE_GET_RECIPES,
 )
-from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
+from .coordinator import (
+    SkylightConfigEntry,
+    SkylightDataUpdateCoordinator,
+    profile_picture_url,
+)
 from .entity import SkylightEntity
 from .profiles import category_for_user
 
@@ -601,6 +605,25 @@ class SkylightChoreListEntity(NoRecipes, TodoListEntity):
     def available(self) -> bool:
         """Whether the profile still exists on the frame."""
         return super().available and self._category_id in self.frame_data.profiles_by_id
+
+    @property
+    def entity_picture(self) -> str | None:
+        """Return the family profile's picture URL, if set."""
+        if not self.available:
+            return None
+        return profile_picture_url(self.frame_data.profiles_by_id[self._category_id])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return profile metadata for this chore chart."""
+        if not self.available:
+            return None
+        profile = self.frame_data.profiles_by_id[self._category_id]
+        return {
+            "category_id": profile.id,
+            "color": profile.color,
+            "selected_for_chore_chart": profile.selected_for_chore_chart,
+        }
 
     @property
     def todo_items(self) -> list[TodoItem] | None:
