@@ -20,6 +20,7 @@ from pyskylight.models import (
     Frame,
     ListItem,
     MealCategory,
+    Message,
     Recipe,
     Reward,
     RewardPoint,
@@ -515,6 +516,38 @@ def rewards() -> list[Reward]:
 
 
 @pytest.fixture
+def messages() -> list[Message]:
+    """Photos returned by GET /messages."""
+    return [
+        Message.from_resource(
+            {
+                "type": "message",
+                "id": "m1",
+                "attributes": {
+                    "caption": "At the beach",
+                    "asset_type": "photo",
+                    "asset_url": "https://cdn.example.com/m1.jpg",
+                    "thumbnail_url": "https://cdn.example.com/m1_thumb.jpg",
+                    "created_at": "2026-08-07T10:00:00Z",
+                    "comments_count": 2,
+                },
+            }
+        )
+    ]
+
+
+@pytest.fixture
+def albums() -> dict[str, Any]:
+    """Albums payload returned by GET /albums."""
+    return {
+        "data": [
+            {"id": "42", "type": "album", "attributes": {"title": "Vacation"}},
+            {"id": "43", "type": "album", "attributes": {"title": "Holidays"}},
+        ]
+    }
+
+
+@pytest.fixture
 def mock_client(
     frames: list[Frame],
     categories: list[Category],
@@ -527,6 +560,8 @@ def mock_client(
     recipes: list[Recipe],
     calendar_events: list[CalendarEvent],
     countdowns: list[CalendarEvent],
+    messages: list[Message],
+    albums: dict[str, Any],
     devices: list[Device],
 ) -> Generator[AsyncMock]:
     """Patch the pyskylight client used by the integration."""
@@ -557,6 +592,11 @@ def mock_client(
         client.create_meal_recipe.return_value = recipes[0]
         client.get_calendar_events.return_value = calendar_events
         client.get_countdowns.return_value = countdowns
+        client.get_messages.return_value = messages
+        client.get_albums.return_value = albums
+        client.create_album.return_value = {
+            "data": {"id": "44", "type": "album", "attributes": {"title": "New Album"}}
+        }
         client.get_devices.return_value = devices
         # The real API echoes the updated device; entities rely on that.
         client.update_device.return_value = devices[0]

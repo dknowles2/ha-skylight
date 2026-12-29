@@ -106,6 +106,11 @@
         "name": "Calendar"
       }
     },
+    "image": {
+      "latest_photo": {
+        "name": "Latest photo"
+      }
+    },
     "todo": {
       "chores": {
         "name": "{profile} chores"
@@ -171,6 +176,9 @@
           "blue": "Blue",
           "pink": "Pink"
         }
+      },
+      "current_album": {
+        "name": "Current album"
       }
     },
     "event": {
@@ -316,6 +324,36 @@
     },
     "create_recipe_failed": {
       "message": "Could not create the Skylight recipe: {error}"
+    },
+    "unknown_album": {
+      "message": "No Skylight album is named “{album}”."
+    },
+    "get_messages_failed": {
+      "message": "Could not load Skylight photos: {error}"
+    },
+    "empty_message_id": {
+      "message": "The photo id cannot be blank."
+    },
+    "update_message_caption_failed": {
+      "message": "Could not update the Skylight photo caption: {error}"
+    },
+    "delete_message_failed": {
+      "message": "Could not delete the Skylight photo: {error}"
+    },
+    "get_albums_failed": {
+      "message": "Could not load Skylight albums: {error}"
+    },
+    "empty_album_title": {
+      "message": "The album title cannot be blank."
+    },
+    "create_album_failed": {
+      "message": "Could not create the Skylight album: {error}"
+    },
+    "empty_album_id": {
+      "message": "The album id cannot be blank."
+    },
+    "delete_album_failed": {
+      "message": "Could not delete the Skylight album: {error}"
     }
   },
   "options": {
@@ -468,6 +506,90 @@
         "draft": {
           "name": "Draft",
           "description": "Whether to save the recipe as a draft."
+        }
+      }
+    },
+    "get_messages": {
+      "name": "Get photos",
+      "description": "Returns one page of photos (up to 30, newest first) on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "page": {
+          "name": "Page",
+          "description": "Page number to fetch (1 is the newest 30 photos)."
+        }
+      }
+    },
+    "update_message_caption": {
+      "name": "Update photo caption",
+      "description": "Changes the caption of a photo on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "message_id": {
+          "name": "Photo ID",
+          "description": "The id of the photo to update."
+        },
+        "caption": {
+          "name": "Caption",
+          "description": "The new caption text."
+        }
+      }
+    },
+    "delete_message": {
+      "name": "Delete photo",
+      "description": "Permanently deletes a photo from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "message_id": {
+          "name": "Photo ID",
+          "description": "The id of the photo to delete."
+        }
+      }
+    },
+    "get_albums": {
+      "name": "Get albums",
+      "description": "Returns the photo albums on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "create_album": {
+      "name": "Create album",
+      "description": "Creates a new photo album on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "title": {
+          "name": "Title",
+          "description": "The title of the new album."
+        }
+      }
+    },
+    "delete_album": {
+      "name": "Delete album",
+      "description": "Deletes a photo album from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "album_id": {
+          "name": "Album ID",
+          "description": "The id of the album to delete."
         }
       }
     }

@@ -150,6 +150,7 @@ async def test_duplicated_attributes_stay_on_the_frame(
         # Writable: controls.
         "blur_effect",
         "brightness",
+        "current_album",
         "show_caption",
         "show_heart",
         "side_by_side",

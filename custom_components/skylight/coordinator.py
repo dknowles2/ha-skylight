@@ -6,6 +6,7 @@ import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -22,6 +23,7 @@ from pyskylight.models import (
     Device,
     Frame,
     MealCategory,
+    Message,
     Recipe,
     Reward,
     RewardPoint,
@@ -110,6 +112,8 @@ class FrameData:
     recipes: list[Recipe] = field(default_factory=list)
     calendar_events: list[CalendarEvent] = field(default_factory=list)
     countdowns: list[CalendarEvent] = field(default_factory=list)
+    latest_message: Message | None = None
+    albums: list[dict[str, str]] = field(default_factory=list)
     devices: list[Device] = field(default_factory=list)
     hardware_model: str | None = None
 
@@ -371,6 +375,8 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
                 timezone=timezone,
             ),
             countdowns=await self.client.get_countdowns(frame.id, timezone),
+            latest_message=_pick_latest_photo(await self.client.get_messages(frame.id, page=1)),
+            albums=parse_albums(await self.client.get_albums(frame.id)),
         )
 
     async def _hardware_model(self, frame_id: str) -> str | None:
@@ -394,3 +400,58 @@ class SkylightDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FrameData]])
             await self.client.get_list(frame_id, summary.id)
             for summary in await self.client.get_lists(frame_id)
         ]
+
+
+def _pick_latest_photo(messages: list[Message]) -> Message | None:
+    """Return the newest non-deleted message with a usable image URL."""
+    for message in messages:
+        if message.destroyed_at is not None:
+            continue
+        if message.asset_type is not None and message.asset_type != "photo":
+            if message.thumbnail_url:
+                return message
+        elif message.asset_url or message.thumbnail_url:
+            return message
+    return None
+
+
+def parse_albums(payload: Any) -> list[dict[str, str]]:
+    """Extract normalized `{id, title}` rows from a JSON:API albums response."""
+    if not isinstance(payload, dict):
+        return []
+    raw_items = payload.get("data")
+    if not isinstance(raw_items, list):
+        return []
+    albums: list[dict[str, str]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        album_id = item.get("id")
+        if album_id is None or isinstance(album_id, bool):
+            continue
+        normalized_id = str(album_id).strip()
+        if not normalized_id:
+            continue
+        attributes = item.get("attributes")
+        raw_title = attributes.get("title") if isinstance(attributes, dict) else None
+        title = (
+            raw_title.strip() if isinstance(raw_title, str) and raw_title.strip() else normalized_id
+        )
+        albums.append({"id": normalized_id, "title": title})
+    return albums
+
+
+def parse_album(payload: Any, fallback_title: str = "") -> dict[str, str]:
+    """Extract one normalized `{id, title}` row from a JSON:API single-album response."""
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return {}
+    parsed = parse_albums({"data": [data]})
+    if not parsed:
+        return {}
+    album = parsed[0]
+    if fallback_title and album["title"] == album["id"]:
+        return {"id": album["id"], "title": fallback_title}
+    return album
