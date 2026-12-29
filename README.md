@@ -8,11 +8,9 @@ charts, built on [pyskylight](https://github.com/dknowles2/pyskylight).
 
 ## Status
 
-Early. The integration is deliberately narrow right now — it authenticates, polls, and
-exposes chore and reward-point sensors per family profile. It is built to core-integration
-standards from the start (config flow, coordinator, reauth, diagnostics, full test
-coverage) so that widening it is a matter of adding platforms rather than retrofitting
-quality.
+In daily use against real hardware, built to core-integration standards (config flow,
+coordinator, reauth, diagnostics, full test coverage). Covers calendars, chores, lists,
+rewards, recipes, display controls, custom Lovelace cards, and automation blueprints.
 
 Not exposed on purpose: Skylight's task box, which holds unscheduled task templates rather
 than things that can be completed, and nudges — the spoken reminders, which a calendar
@@ -64,14 +62,17 @@ try again.
 
 ## What you get
 
-One **device per frame**, and per family profile on that frame. Skylight categories that
-are calendar buckets rather than people — a shared `Family` calendar, `Family Birthdays`,
-an `(unused)` leftover — are skipped, since they cannot hold chores:
+One **device per frame**, holding entities for each family profile on that frame. Skylight
+categories that are calendar buckets rather than people — a shared `Family` calendar,
+`Family Birthdays`, an `(unused)` leftover — are skipped, since they cannot hold chores:
 
 | Entity | Description |
 | --- | --- |
 | `sensor.<frame>_<profile>_chores_due` | Chores assigned to that profile that are due today or overdue and not yet done |
 | `sensor.<frame>_<profile>_chores_completed` | Chores that profile has completed today |
+| `sensor.<frame>_<profile>_chores_progress` | Percentage of today's chores completed, with `completed`, `due`, and `total` attributes |
+| `sensor.<frame>_<profile>_routine_progress` | Same, for routine chores only |
+| `sensor.<frame>_<profile>_other_chores_progress` | Same, for non-routine chores |
 | `sensor.<frame>_<profile>_reward_points` | Current reward point balance, or unknown if the profile has no balance recorded |
 | `sensor.<frame>_<profile>_lifetime_points` | Points earned all-time. Disabled by default |
 | `number.<frame>_<profile>_<reward>` | What one of that profile's rewards costs, in points. Editable, and the target of the redeem action |
@@ -348,15 +349,15 @@ Three automation blueprints live in
   someone has earned enough points to redeem a reward.
 - **[Reward redeemed](blueprints/automation/skylight/reward_redeemed.yaml)** — someone
   redeemed one, whether on the frame, in the Skylight app, or from Home Assistant.
+- **[Chore completed, with an undo](blueprints/automation/skylight/chore_completed.yaml)** —
+  someone ticked a chore off, with a *Not done* button on the notification that puts it
+  back. Unchecking returns the points too, because Skylight takes them back when a chore is
+  reopened.
 
 The two reward ones ask for a device to notify and write the message themselves, which is
 all most setups need. Both also take a sequence of your own actions, for a speaker
 announcement or anything else — leave that empty unless you want it. Choosing both runs
 both.
-- **[Chore completed, with an undo](blueprints/automation/skylight/chore_completed.yaml)** —
-  someone ticked a chore off, with a *Not done* button on the notification that puts it
-  back. Unchecking returns the points too, because Skylight takes them back when a chore is
-  reopened.
 
 The chore one needs the Home Assistant mobile app: the undo is an actionable notification,
 which is an app feature rather than something a generic notify action can do. Give it every
@@ -369,7 +370,7 @@ You choose how long the undo stays live. After that the button stops working and
 notification is cleared, which is what stops one sitting on a phone for days and reopening
 something finished last week.
 
-Import either by pasting its URL into **Settings → Automations & scenes → Blueprints →
+Import any of them by pasting its URL into **Settings → Automations & scenes → Blueprints →
 Import blueprint**. They are not installed with the integration: Home Assistant discovers
 blueprints only under your own `blueprints/` folder, and the release zip contains just the
 component.
