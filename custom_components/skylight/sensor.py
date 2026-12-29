@@ -173,10 +173,10 @@ class SkylightDeviceSensorEntityDescription(SensorEntityDescription):
 
 DEVICE_SENSOR_TYPES: tuple[SkylightDeviceSensorEntityDescription, ...] = (
     # Read-only on purpose. The API accepts only the current value for
-    # sleep_mode, returning a 500 for anything else, and sleep_sound has no
-    # known set of valid values. Every other display attribute is writable and
-    # lives on the switch, number, select, and time platforms instead of being
-    # duplicated here.
+    # sleep_mode (returning a 500 for anything else), sleep_sound has no known
+    # set of valid values, and slideshow_style is an undocumented integer enum.
+    # Writable display settings live on switch, number, select, and time;
+    # read-only booleans live on binary_sensor.
     SkylightDeviceSensorEntityDescription(
         key="sleep_mode",
         translation_key="sleep_mode",
@@ -194,6 +194,13 @@ DEVICE_SENSOR_TYPES: tuple[SkylightDeviceSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         buddy_only=True,
         value_fn=lambda device: device.sleep_sound,
+    ),
+    SkylightDeviceSensorEntityDescription(
+        key="slideshow_style",
+        translation_key="slideshow_style",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda device: device.slideshow_style,
     ),
 )
 

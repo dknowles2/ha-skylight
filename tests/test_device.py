@@ -144,7 +144,7 @@ async def test_duplicated_attributes_stay_on_the_frame(
         for entry in er.async_entries_for_config_entry(entity_registry, mock_config_entry.entry_id)
         if entry.unique_id.startswith("device_")
     }
-    # Exactly the device-only attributes, and nothing the frame also reports.
+    # Exactly the device attributes we expose, and nothing duplicated onto the frame.
     # The Buddy-only settings are absent because this display is a calendar.
     assert device_entities == {
         # Writable: controls.
@@ -155,9 +155,14 @@ async def test_duplicated_attributes_stay_on_the_frame(
         "side_by_side",
         "sleeps_at",
         "slideshow_speed",
+        "start_sound",
         "wakes_at",
-        # Read-only: the API will not accept writes to these.
+        # Read-only: binary sensors and diagnostic sensors.
+        "activated",
+        "currently_sleeping",
         "sleep_mode",
+        "sleep_mode_on",
+        "slideshow_style",
     }
 
 

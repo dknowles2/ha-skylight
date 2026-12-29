@@ -11,17 +11,23 @@ import uuid
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 from pyskylight import Skylight, SkylightAuth, Token
 
 from .auth import DEVICE_NAME, token_from_dict, token_to_dict
 from .const import CONF_DEVICE_FINGERPRINT, CONF_FRAMES, CONF_TOKEN, DOMAIN
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
 from .frontend import async_register_card, async_remove_resources, async_unregister_card
+from .services import async_register_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
     Platform.CALENDAR,
     Platform.EVENT,
     Platform.NUMBER,
@@ -31,6 +37,12 @@ PLATFORMS: list[Platform] = [
     Platform.TIME,
     Platform.TODO,
 ]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register Skylight domain actions."""
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SkylightConfigEntry) -> bool:

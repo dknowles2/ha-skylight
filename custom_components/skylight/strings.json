@@ -51,6 +51,17 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "currently_sleeping": {
+        "name": "Sleeping"
+      },
+      "sleep_mode_on": {
+        "name": "Sleep schedule"
+      },
+      "activated": {
+        "name": "Activated"
+      }
+    },
     "sensor": {
       "chores_due": {
         "name": "{profile} chores due"
@@ -70,6 +81,9 @@
       },
       "sleep_sound": {
         "name": "Sleep sound"
+      },
+      "slideshow_style": {
+        "name": "Slideshow style"
       },
       "lifetime_points": {
         "name": "{profile} lifetime points"
@@ -112,6 +126,9 @@
       },
       "show_heart": {
         "name": "Show heart"
+      },
+      "start_sound": {
+        "name": "Startup sound"
       }
     },
     "number": {
@@ -260,6 +277,21 @@
     },
     "recurring_event_not_deletable": {
       "message": "Skylight cannot delete one occurrence of a repeating event from Home Assistant without risking the whole series. Delete it on the frame itself."
+    },
+    "not_a_skylight_device": {
+      "message": "{device_id} is not a physical Skylight display."
+    },
+    "device_not_loaded": {
+      "message": "The Skylight display {device_id} is not currently loaded."
+    },
+    "empty_device_name": {
+      "message": "The display name cannot be blank."
+    },
+    "rename_device_failed": {
+      "message": "Could not rename the Skylight display: {error}"
+    },
+    "delete_device_failed": {
+      "message": "Could not remove the Skylight display: {error}"
     }
   },
   "options": {
@@ -326,6 +358,30 @@
     "get_recipes": {
       "name": "Get recipes",
       "description": "Returns the recipes saved on the frame's meal planner: each one's name and its text, which holds the ingredients and the method. Target any of the frame's to-do lists; recipes belong to the frame."
+    },
+    "rename_device": {
+      "name": "Rename display",
+      "description": "Changes the name of a physical Skylight display.",
+      "fields": {
+        "device_id": {
+          "name": "Display",
+          "description": "The physical Skylight display to rename."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The new name for the display."
+        }
+      }
+    },
+    "delete_device": {
+      "name": "Remove display",
+      "description": "Removes a physical Skylight display from its frame. This unpairs the display from the household and may require re-activating it on the hardware.",
+      "fields": {
+        "device_id": {
+          "name": "Display",
+          "description": "The physical Skylight display to remove."
+        }
+      }
     }
   }
 }
