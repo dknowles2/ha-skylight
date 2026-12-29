@@ -43,7 +43,7 @@ repos:
 
       - id: pytest
         name: pytest
-        entry: uv run pytest -q
+        entry: uv run pytest -n auto -q
         language: system
         types: [python]
         pass_filenames: false

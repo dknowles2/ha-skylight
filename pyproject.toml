@@ -25,9 +25,10 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-homeassistant-custom-component==0.13.375",
     # Already pulled in transitively by pytest-homeassistant-custom-component;
-    # listed directly because the suite now depends on it for real — see the
-    # [tool.pytest.ini_options] timeout setting below.
+    # listed directly because the suite now depends on them for real — see
+    # [tool.pytest.ini_options] below and `-n auto` in CI / pre-commit.
     "pytest-timeout>=2.4",
+    "pytest-xdist>=3.8",
     "ruff>=0.5",
     "syrupy>=4.6",
 ]
