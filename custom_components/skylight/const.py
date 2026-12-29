@@ -100,6 +100,19 @@ ATTR_POINT_VALUE: Final = "point_value"
 ATTR_RESPAWN_ON_REDEMPTION: Final = "respawn_on_redemption"
 ATTR_REWARD_ID: Final = "reward_id"
 
+# Calendar search, source calendars, WebCal, and event notification actions.
+SERVICE_SEARCH_CALENDAR_EVENTS: Final = "search_calendar_events"
+SERVICE_GET_SOURCE_CALENDARS: Final = "get_source_calendars"
+SERVICE_UPDATE_SOURCE_CALENDAR: Final = "update_source_calendar"
+SERVICE_DELETE_SOURCE_CALENDAR: Final = "delete_source_calendar"
+SERVICE_GET_CALENDAR_ACCOUNTS: Final = "get_calendar_accounts"
+SERVICE_ADD_WEBCAL: Final = "add_webcal"
+SERVICE_GET_EVENT_NOTIFICATION_SETTINGS: Final = "get_event_notification_settings"
+SERVICE_UPDATE_EVENT_NOTIFICATION_SETTINGS: Final = "update_event_notification_settings"
+ATTR_CALENDAR_ID: Final = "calendar_id"
+ATTR_FIELDS: Final = "fields"
+ATTR_URL: Final = "url"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

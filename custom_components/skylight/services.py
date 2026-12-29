@@ -6,6 +6,7 @@ from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import date, datetime, time
 from typing import Any
+from urllib.parse import urlsplit
 
 import probatio
 from homeassistant.config_entries import ConfigEntryState
@@ -15,10 +16,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
-from pyskylight.models import Chore, ListKind, Reward, SkylightList
+from pyskylight.models import CalendarEvent, Chore, ListKind, Reward, SkylightList, SourceCalendar
 
 from .const import (
     ATTR_ALBUM_ID,
+    ATTR_CALENDAR_ID,
     ATTR_CAPTION,
     ATTR_COLOR,
     ATTR_DATE_MAX,
@@ -28,6 +30,7 @@ from .const import (
     ATTR_DEVICE_ID,
     ATTR_DRAFT,
     ATTR_EMOJI_ICON,
+    ATTR_FIELDS,
     ATTR_HIDE_ON_DEVICE,
     ATTR_ITEM_IDS,
     ATTR_KIND,
@@ -52,7 +55,9 @@ from .const import (
     ATTR_START_TIME,
     ATTR_SUMMARY,
     ATTR_TITLE,
+    ATTR_URL,
     DOMAIN,
+    SERVICE_ADD_WEBCAL,
     SERVICE_CREATE_ALBUM,
     SERVICE_CREATE_CHORES,
     SERVICE_CREATE_LIST,
@@ -63,18 +68,25 @@ from .const import (
     SERVICE_DELETE_LIST,
     SERVICE_DELETE_MESSAGE,
     SERVICE_DELETE_REWARD,
+    SERVICE_DELETE_SOURCE_CALENDAR,
     SERVICE_GET_ALBUMS,
+    SERVICE_GET_CALENDAR_ACCOUNTS,
     SERVICE_GET_COUNTDOWNS,
+    SERVICE_GET_EVENT_NOTIFICATION_SETTINGS,
     SERVICE_GET_MEAL_CATEGORIES,
     SERVICE_GET_MEAL_SITTINGS,
     SERVICE_GET_MESSAGES,
+    SERVICE_GET_SOURCE_CALENDARS,
     SERVICE_GET_TASK_NOTIFICATION_SETTINGS,
     SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
     SERVICE_RENAME_DEVICE,
+    SERVICE_SEARCH_CALENDAR_EVENTS,
     SERVICE_SEARCH_CHORES,
     SERVICE_UNREDEEM_REWARD,
+    SERVICE_UPDATE_EVENT_NOTIFICATION_SETTINGS,
     SERVICE_UPDATE_LIST,
     SERVICE_UPDATE_MESSAGE_CAPTION,
+    SERVICE_UPDATE_SOURCE_CALENDAR,
     SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS,
 )
 from .coordinator import (
@@ -218,7 +230,7 @@ _CREATE_CHORES_SCHEMA = probatio.Schema(
     }
 )
 
-_SEARCH_CHORES_SCHEMA = probatio.Schema(
+_SEARCH_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_QUERY): probatio.All(cv.string, probatio.Length(min=1)),
@@ -250,6 +262,29 @@ _REWARD_ID_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_REWARD_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_UPDATE_SOURCE_CALENDAR_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_CALENDAR_ID): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_FIELDS): dict,
+    }
+)
+
+_DELETE_SOURCE_CALENDAR_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_CALENDAR_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_ADD_WEBCAL_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_URL): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_FIELDS): dict,
     }
 )
 
@@ -1165,6 +1200,216 @@ async def _async_handle_unredeem_reward(hass: HomeAssistant, call: ServiceCall) 
     await coordinator.async_request_refresh()
 
 
+def _serialize_calendar_event(event: CalendarEvent) -> dict[str, JsonValueType]:
+    """Serialize a CalendarEvent for an action response."""
+    return {
+        "id": event.id,
+        "summary": event.summary or "",
+        "description": event.description,
+        "starts_at": event.starts_at.isoformat() if event.starts_at else None,
+        "ends_at": event.ends_at.isoformat() if event.ends_at else None,
+        "all_day": event.all_day,
+        "timezone": event.timezone,
+        "location": event.location,
+        "kind": event.kind,
+        "status": event.status,
+        "calendar_id": event.calendar_id,
+        "master_event_id": event.master_event_id,
+        "recurring": event.recurring,
+        "rrule": list(event.rrule),
+        "countdown_enabled": event.countdown_enabled,
+        "editable": event.editable,
+        "category_id": event.category_id,
+        "category_ids": list(event.category_ids),
+        "calendar_account_id": event.calendar_account_id,
+    }
+
+
+def _serialize_source_calendar(calendar: SourceCalendar) -> dict[str, JsonValueType]:
+    """Serialize a SourceCalendar for an action response."""
+    return {
+        "id": calendar.id,
+        "label": calendar.label or "",
+        "kind": calendar.kind,
+        "role": calendar.role,
+        "source_id": calendar.source_id,
+        "editable": calendar.editable,
+        "default_for_new_events": calendar.default_for_new_events,
+        "calendar_account_id": calendar.calendar_account_id,
+    }
+
+
+async def _async_handle_search_calendar_events(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Search calendar events on a Skylight frame by text."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    query: str = call.data[ATTR_QUERY].strip()
+    if not query:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_search_query",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    events = await _async_call(
+        "search_calendar_events_failed",
+        coordinator.client.search_calendar_events(frame_id, query),
+    )
+    events_out: list[JsonValueType] = [_serialize_calendar_event(event) for event in events]
+    return {"events": events_out}
+
+
+async def _async_handle_get_source_calendars(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """List external calendars synced to a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    calendars = await _async_call(
+        "get_source_calendars_failed",
+        coordinator.client.get_source_calendars(frame_id),
+    )
+    rows: list[JsonValueType] = [_serialize_source_calendar(cal) for cal in calendars]
+    return {"source_calendars": rows}
+
+
+async def _async_handle_update_source_calendar(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update settings on a synced source calendar."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    calendar_id: str = call.data[ATTR_CALENDAR_ID].strip()
+    if not calendar_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_calendar_id",
+        )
+    fields = _validate_kwargs_dict(
+        call.data[ATTR_FIELDS],
+        reserved=frozenset({"self", "frame_id", "calendar_id"}),
+    )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    updated = await _async_call(
+        "update_source_calendar_failed",
+        coordinator.client.update_source_calendar(frame_id, calendar_id, **fields),
+    )
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"source_calendar": _serialize_source_calendar(updated)}
+
+
+async def _async_handle_delete_source_calendar(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Remove a synced source calendar from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    calendar_id: str = call.data[ATTR_CALENDAR_ID].strip()
+    if not calendar_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_calendar_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_source_calendar_failed",
+        coordinator.client.delete_source_calendar(frame_id, calendar_id),
+    )
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_get_calendar_accounts(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """List connected calendar accounts (Google, Apple, WebCal) on a frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    accounts: JsonValueType = await _async_call(
+        "get_calendar_accounts_failed",
+        coordinator.client.get_calendar_accounts(frame_id),
+    )
+    return {"calendar_accounts": {} if accounts is None else accounts}
+
+
+_ALLOWED_WEBCAL_SCHEMES = frozenset({"http", "https", "webcal", "webcals"})
+_MIN_PRINTABLE_ASCII = 32
+
+
+def _validate_webcal_url(raw_url: str) -> str:
+    """Validate and normalize a WebCal/iCal feed URL."""
+    url = raw_url.strip()
+    if not url or any(ch.isspace() or ord(ch) < _MIN_PRINTABLE_ASCII for ch in url):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_webcal_url",
+            translation_placeholders={"url": url},
+        )
+    try:
+        parsed = urlsplit(url)
+        _ = parsed.port
+    except ValueError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_webcal_url",
+            translation_placeholders={"url": url},
+        ) from err
+    if parsed.scheme.lower() not in _ALLOWED_WEBCAL_SCHEMES or not parsed.hostname:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_webcal_url",
+            translation_placeholders={"url": url},
+        )
+    return url
+
+
+async def _async_handle_add_webcal(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Subscribe a Skylight frame to a WebCal/iCal URL."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    url = _validate_webcal_url(call.data[ATTR_URL])
+    extra: dict[str, Any] = {}
+    if call.data.get(ATTR_FIELDS):
+        extra = _validate_kwargs_dict(
+            call.data[ATTR_FIELDS],
+            reserved=frozenset({"self", "frame_id", "url"}),
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    created: JsonValueType = await _async_call(
+        "add_webcal_failed",
+        coordinator.client.add_webcal(frame_id, url, **extra),
+    )
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"webcal": {} if created is None else created}
+
+
+async def _async_handle_get_event_notification_settings(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return event notification settings for a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    settings: JsonValueType = await _async_call(
+        "get_event_notification_settings_failed",
+        coordinator.client.get_event_notification_settings(frame_id),
+    )
+    return {"settings": {} if settings is None else settings}
+
+
+async def _async_handle_update_event_notification_settings(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Update event notification settings for a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    settings_in = _validate_kwargs_dict(call.data[ATTR_SETTINGS])
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    updated: JsonValueType = await _async_call(
+        "update_event_notification_settings_failed",
+        coordinator.client.update_event_notification_settings(frame_id, **settings_in),
+    )
+    if not call.return_response:
+        return None
+    return {"settings": {} if updated is None else updated}
+
+
 _SERVICE_SPECS: tuple[
     tuple[
         str,
@@ -1279,7 +1524,7 @@ _SERVICE_SPECS: tuple[
     (
         SERVICE_SEARCH_CHORES,
         _async_handle_search_chores,
-        _SEARCH_CHORES_SCHEMA,
+        _SEARCH_SCHEMA,
         SupportsResponse.ONLY,
     ),
     (
@@ -1311,6 +1556,54 @@ _SERVICE_SPECS: tuple[
         _async_handle_unredeem_reward,
         _REWARD_ID_SCHEMA,
         SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_SEARCH_CALENDAR_EVENTS,
+        _async_handle_search_calendar_events,
+        _SEARCH_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_SOURCE_CALENDARS,
+        _async_handle_get_source_calendars,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_SOURCE_CALENDAR,
+        _async_handle_update_source_calendar,
+        _UPDATE_SOURCE_CALENDAR_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_DELETE_SOURCE_CALENDAR,
+        _async_handle_delete_source_calendar,
+        _DELETE_SOURCE_CALENDAR_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_GET_CALENDAR_ACCOUNTS,
+        _async_handle_get_calendar_accounts,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_ADD_WEBCAL,
+        _async_handle_add_webcal,
+        _ADD_WEBCAL_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_GET_EVENT_NOTIFICATION_SETTINGS,
+        _async_handle_get_event_notification_settings,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_EVENT_NOTIFICATION_SETTINGS,
+        _async_handle_update_event_notification_settings,
+        _UPDATE_SETTINGS_SCHEMA,
+        SupportsResponse.OPTIONAL,
     ),
 )
 
