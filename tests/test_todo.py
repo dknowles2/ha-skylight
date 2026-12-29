@@ -95,7 +95,7 @@ async def test_add_item(
         blocking=True,
     )
 
-    mock_client.create_list_item.assert_awaited_once_with(FRAME_ID, LIST_ID, "Coffee")
+    mock_client.create_list_item.assert_awaited_once_with(FRAME_ID, LIST_ID, "Coffee", section=None)
     # A write is followed by a refresh so the UI does not sit on stale data.
     assert mock_client.get_lists.await_count == 1
 
@@ -139,20 +139,34 @@ async def test_rename_item(
 async def test_remove_items(
     hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
 ) -> None:
-    """Removing items deletes them one at a time."""
+    """Removing one item uses single delete; removing multiple uses bulk delete."""
     await setup_integration(hass, mock_config_entry)
 
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        "remove_item",
+        {ATTR_ENTITY_ID: GROCERIES, "item": ["Milk"]},
+        blocking=True,
+    )
+    mock_client.delete_list_item.assert_awaited_once_with(FRAME_ID, LIST_ID, "101")
+    mock_client.delete_list_items.assert_not_awaited()
+
+    mock_client.delete_list_item.reset_mock()
     await hass.services.async_call(
         TODO_DOMAIN,
         "remove_item",
         {ATTR_ENTITY_ID: GROCERIES, "item": ["Milk", "Bread"]},
         blocking=True,
     )
+    mock_client.delete_list_items.assert_awaited_once_with(FRAME_ID, LIST_ID, ["101", "103"])
+    mock_client.delete_list_item.assert_not_awaited()
 
-    assert [call.args for call in mock_client.delete_list_item.await_args_list] == [
-        (FRAME_ID, LIST_ID, "101"),
-        (FRAME_ID, LIST_ID, "103"),
-    ]
+    # Empty list is a no-op.
+    entity = _entity(hass, GROCERIES)
+    mock_client.delete_list_items.reset_mock()
+    await entity.async_delete_todo_items([])
+    mock_client.delete_list_item.assert_not_awaited()
+    mock_client.delete_list_items.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -239,6 +253,7 @@ async def test_items_hidden_while_unavailable(
     await async_poll(hass, freezer)
 
     assert entity.todo_items is None
+    assert entity.extra_state_attributes is None
     assert hass.states.get(TODO_LIST).state == "unavailable"
 
 

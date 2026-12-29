@@ -81,7 +81,7 @@
     'platform': 'skylight',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 15>,
+    'supported_features': <TodoListEntityFeature: 79>,
     'translation_key': None,
     'unique_id': '5455113_7248050',
     'unit_of_measurement': None,
@@ -90,8 +90,15 @@
 # name: test_all_entities[todo.kitchen_grocery_list-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'color': '#00526D',
+      'default_grocery_list': True,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen Grocery List',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 15>,
+      'hide_on_device': None,
+      'kind': 'shopping',
+      'list_id': '7248050',
+      'sections': list([
+      ]),
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 79>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.kitchen_grocery_list',
@@ -183,7 +190,7 @@
     'platform': 'skylight',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 15>,
+    'supported_features': <TodoListEntityFeature: 79>,
     'translation_key': None,
     'unique_id': '5455113_7248051',
     'unit_of_measurement': None,
@@ -192,8 +199,15 @@
 # name: test_all_entities[todo.kitchen_to_do-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'color': '#00526D',
+      'default_grocery_list': False,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen To Do',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 15>,
+      'hide_on_device': None,
+      'kind': 'to_do',
+      'list_id': '7248051',
+      'sections': list([
+      ]),
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 79>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.kitchen_to_do',
