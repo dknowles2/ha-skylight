@@ -166,6 +166,14 @@
     "update_task_notification_settings": "mdi:bell-cog-outline",
     "create_rewards": "mdi:gift-outline",
     "delete_reward": "mdi:gift-off-outline",
-    "unredeem_reward": "mdi:undo-variant"
+    "unredeem_reward": "mdi:undo-variant",
+    "search_calendar_events": "mdi:calendar-search",
+    "get_source_calendars": "mdi:calendar-sync",
+    "update_source_calendar": "mdi:calendar-edit",
+    "delete_source_calendar": "mdi:calendar-remove",
+    "get_calendar_accounts": "mdi:account-multiple-outline",
+    "add_webcal": "mdi:calendar-plus",
+    "get_event_notification_settings": "mdi:bell-ring-outline",
+    "update_event_notification_settings": "mdi:bell-cog-outline"
   }
 }

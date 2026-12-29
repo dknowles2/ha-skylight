@@ -483,3 +483,103 @@ unredeem_reward:
       example: "901"
       selector:
         text:
+
+search_calendar_events:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    query:
+      required: true
+      example: Dentist
+      selector:
+        text:
+
+get_source_calendars:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+update_source_calendar:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    calendar_id:
+      required: true
+      example: "123"
+      selector:
+        text:
+    fields:
+      required: true
+      example:
+        default_for_new_events: true
+      selector:
+        object:
+
+delete_source_calendar:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    calendar_id:
+      required: true
+      example: "123"
+      selector:
+        text:
+
+get_calendar_accounts:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+add_webcal:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    url:
+      required: true
+      example: "https://example.com/calendar.ics"
+      selector:
+        text:
+    fields:
+      required: false
+      selector:
+        object:
+
+get_event_notification_settings:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+update_event_notification_settings:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    settings:
+      required: true
+      example:
+        enabled: true
+      selector:
+        object:

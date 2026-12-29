@@ -420,6 +420,36 @@
     },
     "unredeem_reward_failed": {
       "message": "Could not undo the Skylight reward redemption: {error}"
+    },
+    "search_calendar_events_failed": {
+      "message": "Could not search Skylight calendar events: {error}"
+    },
+    "get_source_calendars_failed": {
+      "message": "Could not load Skylight synced calendars: {error}"
+    },
+    "empty_calendar_id": {
+      "message": "The calendar id cannot be blank."
+    },
+    "update_source_calendar_failed": {
+      "message": "Could not update the Skylight synced calendar: {error}"
+    },
+    "delete_source_calendar_failed": {
+      "message": "Could not remove the Skylight synced calendar: {error}"
+    },
+    "get_calendar_accounts_failed": {
+      "message": "Could not load Skylight calendar accounts: {error}"
+    },
+    "invalid_webcal_url": {
+      "message": "“{url}” is not a valid http, https, webcal, or webcals URL."
+    },
+    "add_webcal_failed": {
+      "message": "Could not subscribe to the WebCal URL on Skylight: {error}"
+    },
+    "get_event_notification_settings_failed": {
+      "message": "Could not load Skylight event notification settings: {error}"
+    },
+    "update_event_notification_settings_failed": {
+      "message": "Could not update Skylight event notification settings: {error}"
     }
   },
   "options": {
@@ -898,6 +928,114 @@
         "reward_id": {
           "name": "Reward ID",
           "description": "The id of the redeemed reward."
+        }
+      }
+    },
+    "search_calendar_events": {
+      "name": "Search calendar events",
+      "description": "Searches calendar events on a Skylight frame by text.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "query": {
+          "name": "Query",
+          "description": "Text to search for."
+        }
+      }
+    },
+    "get_source_calendars": {
+      "name": "Get synced calendars",
+      "description": "Lists the external calendars synced to a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "update_source_calendar": {
+      "name": "Update synced calendar",
+      "description": "Updates settings on an external calendar synced to a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "calendar_id": {
+          "name": "Calendar ID",
+          "description": "The id of the synced calendar."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Dictionary of synced calendar fields to update."
+        }
+      }
+    },
+    "delete_source_calendar": {
+      "name": "Remove synced calendar",
+      "description": "Removes an external synced calendar from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "calendar_id": {
+          "name": "Calendar ID",
+          "description": "The id of the synced calendar to remove."
+        }
+      }
+    },
+    "get_calendar_accounts": {
+      "name": "Get calendar accounts",
+      "description": "Lists connected calendar accounts (Google, Apple, WebCal) on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "add_webcal": {
+      "name": "Subscribe to WebCal URL",
+      "description": "Subscribes a Skylight frame to a WebCal or iCal calendar feed.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "url": {
+          "name": "URL",
+          "description": "The http, https, or webcal feed URL."
+        },
+        "fields": {
+          "name": "Additional fields",
+          "description": "Optional extra fields to include with the subscription."
+        }
+      }
+    },
+    "get_event_notification_settings": {
+      "name": "Get event notification settings",
+      "description": "Returns the event notification settings for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        }
+      }
+    },
+    "update_event_notification_settings": {
+      "name": "Update event notification settings",
+      "description": "Updates event notification settings for a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "settings": {
+          "name": "Settings",
+          "description": "Dictionary of event notification fields to update."
         }
       }
     }
