@@ -24,6 +24,8 @@ categories:
     when:
       label: skip-changelog
 
+sync-labels: true
+
 autolabeler:
   # A `!` prefix marks a breaking change, the same convention the commits use.
   - label: breaking
