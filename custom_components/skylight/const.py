@@ -92,6 +92,14 @@ ATTR_ROUTINE: Final = "routine"
 ATTR_QUERY: Final = "query"
 ATTR_SETTINGS: Final = "settings"
 
+# Reward management actions (create, delete, unredeem).
+SERVICE_CREATE_REWARDS: Final = "create_rewards"
+SERVICE_DELETE_REWARD: Final = "delete_reward"
+SERVICE_UNREDEEM_REWARD: Final = "unredeem_reward"
+ATTR_POINT_VALUE: Final = "point_value"
+ATTR_RESPAWN_ON_REDEMPTION: Final = "respawn_on_redemption"
+ATTR_REWARD_ID: Final = "reward_id"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

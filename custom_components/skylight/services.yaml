@@ -417,3 +417,69 @@ update_task_notification_settings:
         enabled: true
       selector:
         object:
+
+create_rewards:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    name:
+      required: true
+      example: Ice cream trip
+      selector:
+        text:
+    point_value:
+      required: true
+      example: 15
+      selector:
+        number:
+          min: 0
+          mode: box
+    profiles:
+      required: true
+      example:
+        - Alex
+        - Sam
+      selector:
+        object:
+    description:
+      required: false
+      selector:
+        text:
+    emoji_icon:
+      required: false
+      example: "🍦"
+      selector:
+        text:
+    respawn_on_redemption:
+      required: false
+      selector:
+        boolean:
+
+delete_reward:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    reward_id:
+      required: true
+      example: "900"
+      selector:
+        text:
+
+unredeem_reward:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    reward_id:
+      required: true
+      example: "901"
+      selector:
+        text:

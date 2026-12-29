@@ -15,7 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
-from pyskylight.models import Chore, ListKind, SkylightList
+from pyskylight.models import Chore, ListKind, Reward, SkylightList
 
 from .const import (
     ATTR_ALBUM_ID,
@@ -37,10 +37,13 @@ from .const import (
     ATTR_MESSAGE_ID,
     ATTR_NAME,
     ATTR_PAGE,
+    ATTR_POINT_VALUE,
     ATTR_PROFILES,
     ATTR_QUERY,
     ATTR_RECURRENCE_SET,
     ATTR_RECURRING,
+    ATTR_RESPAWN_ON_REDEMPTION,
+    ATTR_REWARD_ID,
     ATTR_REWARD_POINTS,
     ATTR_ROUTINE,
     ATTR_SECTION,
@@ -54,10 +57,12 @@ from .const import (
     SERVICE_CREATE_CHORES,
     SERVICE_CREATE_LIST,
     SERVICE_CREATE_RECIPE,
+    SERVICE_CREATE_REWARDS,
     SERVICE_DELETE_ALBUM,
     SERVICE_DELETE_DEVICE,
     SERVICE_DELETE_LIST,
     SERVICE_DELETE_MESSAGE,
+    SERVICE_DELETE_REWARD,
     SERVICE_GET_ALBUMS,
     SERVICE_GET_COUNTDOWNS,
     SERVICE_GET_MEAL_CATEGORIES,
@@ -67,6 +72,7 @@ from .const import (
     SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
     SERVICE_RENAME_DEVICE,
     SERVICE_SEARCH_CHORES,
+    SERVICE_UNREDEEM_REWARD,
     SERVICE_UPDATE_LIST,
     SERVICE_UPDATE_MESSAGE_CAPTION,
     SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS,
@@ -223,6 +229,27 @@ _UPDATE_SETTINGS_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_SETTINGS): dict,
+    }
+)
+
+_CREATE_REWARDS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_NAME): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_POINT_VALUE): cv.positive_int,
+        probatio.Required(ATTR_PROFILES): probatio.All(
+            cv.ensure_list, [cv.string], probatio.Length(min=1)
+        ),
+        probatio.Optional(ATTR_DESCRIPTION): cv.string,
+        probatio.Optional(ATTR_EMOJI_ICON): cv.string,
+        probatio.Optional(ATTR_RESPAWN_ON_REDEMPTION): cv.boolean,
+    }
+)
+
+_REWARD_ID_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_REWARD_ID): probatio.All(cv.string, probatio.Length(min=1)),
     }
 )
 
@@ -1047,6 +1074,97 @@ async def _async_handle_update_task_notification_settings(
     return {"settings": {} if updated is None else updated}
 
 
+def _serialize_reward(reward: Reward) -> dict[str, JsonValueType]:
+    """Serialize a Reward for an action response."""
+    return {
+        "id": reward.id,
+        "name": reward.name or "",
+        "description": reward.description,
+        "emoji_icon": reward.emoji_icon,
+        "point_value": reward.point_value,
+        "redeemed_at": reward.redeemed_at.isoformat() if reward.redeemed_at else None,
+        "respawn_on_redemption": reward.respawn_on_redemption,
+        "category_id": reward.category_id,
+    }
+
+
+async def _async_handle_create_rewards(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create a reward for one or more family profiles."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    name: str = call.data[ATTR_NAME].strip()
+    if not name:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_reward_name",
+        )
+    point_value: int = call.data[ATTR_POINT_VALUE]
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    category_ids = _resolve_profile_ids(coordinator, frame_id, call.data[ATTR_PROFILES])
+
+    attrs: dict[str, Any] = {}
+    for key in (ATTR_DESCRIPTION, ATTR_EMOJI_ICON, ATTR_RESPAWN_ON_REDEMPTION):
+        if key in call.data:
+            attrs[key] = call.data[key]
+
+    created = await _async_call(
+        "create_rewards_failed",
+        coordinator.client.create_rewards(frame_id, name, point_value, category_ids, **attrs),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None and created:
+        created_ids = {reward.id for reward in created}
+        deduped = [existing for existing in frame_data.rewards if existing.id not in created_ids]
+        data = dict(coordinator.data)
+        data[frame_id] = replace(frame_data, rewards=[*deduped, *created])
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    rewards_out: list[JsonValueType] = [_serialize_reward(reward) for reward in created]
+    return {"rewards": rewards_out}
+
+
+async def _async_handle_delete_reward(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Delete a reward from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    reward_id: str = call.data[ATTR_REWARD_ID].strip()
+    if not reward_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_reward_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_reward_failed",
+        coordinator.client.delete_reward(frame_id, reward_id),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        remaining = [existing for existing in frame_data.rewards if existing.id != reward_id]
+        if len(remaining) != len(frame_data.rewards):
+            data = dict(coordinator.data)
+            data[frame_id] = replace(frame_data, rewards=remaining)
+            coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_unredeem_reward(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Undo a reward redemption on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    reward_id: str = call.data[ATTR_REWARD_ID].strip()
+    if not reward_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_reward_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "unredeem_reward_failed",
+        coordinator.client.unredeem_reward(frame_id, reward_id),
+    )
+    await coordinator.async_request_refresh()
+
+
 _SERVICE_SPECS: tuple[
     tuple[
         str,
@@ -1175,6 +1293,24 @@ _SERVICE_SPECS: tuple[
         _async_handle_update_task_notification_settings,
         _UPDATE_SETTINGS_SCHEMA,
         SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_CREATE_REWARDS,
+        _async_handle_create_rewards,
+        _CREATE_REWARDS_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_DELETE_REWARD,
+        _async_handle_delete_reward,
+        _REWARD_ID_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_UNREDEEM_REWARD,
+        _async_handle_unredeem_reward,
+        _REWARD_ID_SCHEMA,
+        SupportsResponse.NONE,
     ),
 )
 
