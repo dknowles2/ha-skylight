@@ -76,6 +76,22 @@ ATTR_HIDE_ON_DEVICE: Final = "hide_on_device"
 ATTR_ITEM_IDS: Final = "item_ids"
 ATTR_SECTION: Final = "section"
 
+# Multi-profile chore creation, search, and task notification settings actions.
+SERVICE_CREATE_CHORES: Final = "create_chores"
+SERVICE_SEARCH_CHORES: Final = "search_chores"
+SERVICE_GET_TASK_NOTIFICATION_SETTINGS: Final = "get_task_notification_settings"
+SERVICE_UPDATE_TASK_NOTIFICATION_SETTINGS: Final = "update_task_notification_settings"
+ATTR_PROFILES: Final = "profiles"
+ATTR_START: Final = "start"
+ATTR_START_TIME: Final = "start_time"
+ATTR_RECURRING: Final = "recurring"
+ATTR_RECURRENCE_SET: Final = "recurrence_set"
+ATTR_REWARD_POINTS: Final = "reward_points"
+ATTR_EMOJI_ICON: Final = "emoji_icon"
+ATTR_ROUTINE: Final = "routine"
+ATTR_QUERY: Final = "query"
+ATTR_SETTINGS: Final = "settings"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh

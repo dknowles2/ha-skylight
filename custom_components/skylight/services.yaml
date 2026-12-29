@@ -326,3 +326,94 @@ move_list_items_to_section:
       example: Produce
       selector:
         text:
+
+create_chores:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    summary:
+      required: true
+      example: Clean room
+      selector:
+        text:
+    profiles:
+      required: true
+      example:
+        - Alex
+        - Sam
+      selector:
+        object:
+    start:
+      required: false
+      example: "2026-08-07"
+      selector:
+        date:
+    start_time:
+      required: false
+      example: "08:00:00"
+      selector:
+        time:
+    recurring:
+      required: false
+      selector:
+        boolean:
+    recurrence_set:
+      required: false
+      example:
+        - "RRULE:FREQ=DAILY"
+      selector:
+        object:
+    reward_points:
+      required: false
+      example: 5
+      selector:
+        number:
+          min: 0
+          mode: box
+    emoji_icon:
+      required: false
+      example: "🧹"
+      selector:
+        text:
+    routine:
+      required: false
+      selector:
+        boolean:
+
+search_chores:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    query:
+      required: true
+      example: Dishes
+      selector:
+        text:
+
+get_task_notification_settings:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+
+update_task_notification_settings:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    settings:
+      required: true
+      example:
+        enabled: true
+      selector:
+        object:

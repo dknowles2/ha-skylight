@@ -181,6 +181,20 @@ class FrameData:
         """Return family profiles keyed by their resource id."""
         return {category.id: category for category in self.profiles}
 
+    def profile_named(self, name_or_id: str) -> Category | None:
+        """Resolve a family profile by id or case-insensitive label."""
+        needle = name_or_id.strip()
+        if not needle:
+            return None
+        for profile in self.profiles:
+            if profile.id and profile.id == needle:
+                return profile
+        folded = needle.casefold()
+        for profile in self.profiles:
+            if profile.id and (profile.label or "").strip().casefold() == folded:
+                return profile
+        return None
+
     def chores_for(self, category_id: str) -> list[Chore]:
         """Return chores assigned to one family profile."""
         return [chore for chore in self.chores if chore.category_id == category_id]
