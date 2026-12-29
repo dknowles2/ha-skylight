@@ -393,11 +393,9 @@ That output is the most useful thing to attach to a bug report.
 
 ## Brand assets
 
-`custom_components/skylight/brand/` holds a deliberately generic calendar mark, not a
-copy of Skylight's logo — it exists so the integration has an icon in the UI without
-borrowing anyone's trademark. The long-term home for these is the
-[home-assistant/brands](https://github.com/home-assistant/brands) repository, which needs
-a separate submission and, for real Skylight artwork, their permission.
+`custom_components/skylight/brand/` holds the official Skylight monogram (`icon.png`,
+`icon@2x.png`) and wordmark (`logo.png`, `logo@2x.png`), served natively by Home Assistant's
+local brands proxy.
 
 ## Development
 
