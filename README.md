@@ -10,7 +10,8 @@ charts, built on [pyskylight](https://github.com/dknowles2/pyskylight).
 
 In daily use against real hardware, built to core-integration standards (config flow,
 coordinator, reauth, diagnostics, full test coverage). Covers calendars, chores, lists,
-rewards, recipes, display controls, custom Lovelace cards, and automation blueprints.
+rewards, recipes, photos and albums, countdowns, display controls, management actions,
+custom Lovelace cards, and automation blueprints.
 
 Not exposed on purpose: Skylight's task box, which holds unscheduled task templates rather
 than things that can be completed, and nudges — the spoken reminders, which a calendar
@@ -77,19 +78,30 @@ categories that are calendar buckets rather than people — a shared `Family` ca
 | `sensor.<frame>_<profile>_lifetime_points` | Points earned all-time. Disabled by default |
 | `number.<frame>_<profile>_<reward>` | What one of that profile's rewards costs, in points. Editable, and the target of the redeem action |
 | `event.<frame>_reward_redeemed` | Fires whenever a reward is redeemed, wherever it happened |
+| `sensor.<frame>_next_countdown` | Days remaining until the soonest upcoming countdown, with `event`, `date`, and `countdowns` attributes |
+| `image.<frame>_latest_photo` | The most recent photo sent to the frame (uses thumbnail for videos), with `message_id`, `caption`, `asset_type`, and `created_at` attributes |
 
-Each physical display appears as its own device beneath its frame, with controls for
-everything the hardware will let you change:
+Per-profile chore sensors and chore lists also carry the profile's `entity_picture` when set
+in Skylight.
+
+Each physical display appears as its own device beneath its frame, with status sensors and
+controls for everything the hardware will let you change:
 
 | Entity | Description |
 | --- | --- |
-| `switch.<device>_show_captions` / `_blur_effect` / `_side_by_side` / `_show_heart` | Slideshow display options |
+| `switch.<device>_show_captions` / `_blur_effect` / `_side_by_side` / `_show_heart` / `_startup_sound` | Slideshow and startup sound toggles |
 | `number.<device>_brightness` | Screen brightness, 0–255 |
 | `number.<device>_slideshow_speed` | Seconds per photo |
+| `select.<device>_current_album` | Photo album shown in the slideshow (`All photos` or any album on the frame) |
 | `time.<device>_sleeps_at` / `_wakes_at` | When the screen sleeps and wakes |
+| `binary_sensor.<device>_sleeping` | Whether the display is currently asleep |
+| `binary_sensor.<device>_sleep_schedule` | Whether the sleep schedule is enabled |
+| `binary_sensor.<device>_activated` | Whether the display is activated (diagnostic, disabled by default) |
 | `sensor.<device>_sleep_mode` | Read-only; the API will not accept writes to this |
+| `sensor.<device>_slideshow_style` | Current slideshow layout style (diagnostic, disabled by default) |
 
-Every one of these was verified against real hardware — written, read back, and restored.
+The core display controls were verified against real hardware — written, read back, and
+restored.
 
 A **Skylight Buddy** gets these as well:
 
@@ -114,8 +126,8 @@ And one to-do entity per Skylight list:
 
 | Entity | Description |
 | --- | --- |
-| `todo.<frame>_<list>` | A Skylight grocery or to-do list. Items can be added, renamed, checked off, reordered, and deleted from Home Assistant, and changes show up on the frame. The grocery list also takes recipe ingredients; see [Recipes and the grocery list](#recipes-and-the-grocery-list) |
-| `todo.<frame>_<profile>_chores` | That profile's chores for today, including anything overdue. Check one off here and the frame's chore chart updates, and reorder them to change the order on the chart |
+| `todo.<frame>_<list>` | A Skylight grocery or to-do list. Items can be added, renamed, checked off, reordered, assigned to sections via the item description, and deleted from Home Assistant, and changes show up on the frame. Exposes `list_id`, `kind`, `color`, `default_grocery_list`, `hide_on_device`, and `sections` attributes. The grocery list also takes recipe ingredients; see [Recipes and the grocery list](#recipes-and-the-grocery-list) |
+| `todo.<frame>_<profile>_chores` | That profile's chores for today, including anything overdue. Check one off here and the frame's chore chart updates, and reorder them to change the order on the chart. Exposes `category_id`, `color`, and `selected_for_chore_chart` attributes |
 | `event.<frame>_chore_completed` | Fires whenever a chore is completed, wherever it happened |
 | `todo.<frame>_up_for_grabs` | The frame's unclaimed chores — what the Skylight app calls *Up for Grabs*. Checking one off claims it for whoever ticked the box; see below |
 
@@ -189,7 +201,8 @@ reset a reward: Skylight mints a new resource and keeps the old one as a record 
 redemption. The entity is keyed on the profile and the reward's name rather than that id,
 so it survives a respawn instead of being replaced.
 
-Rewards are created and deleted on the frame, which has proper UI for it.
+Rewards can also be created for one or more profiles with `skylight.create_rewards`,
+deleted with `skylight.delete_reward`, and unredeemed with `skylight.unredeem_reward`.
 
 ### Awarding and deducting points
 
@@ -261,6 +274,30 @@ actions:
 ```
 
 It answers from the last poll rather than asking Skylight again.
+
+Additional meal-planner actions let you list meal categories (`skylight.get_meal_categories`),
+query scheduled meals over a date range (`skylight.get_meal_sittings`), and create new
+recipes (`skylight.create_recipe`).
+
+## Actions
+
+Beyond the entity controls above, the integration provides `skylight.*` actions for managing
+frames, displays, content, and account settings from automations or Developer Tools. Frame
+actions accept either a frame device or any display device under it; account actions accept
+an optional `config_entry_id` (only needed when multiple Skylight accounts are loaded):
+
+| Area | Actions |
+| --- | --- |
+| **Displays** | `rename_device`, `delete_device` |
+| **Countdowns** | `get_countdowns` |
+| **Meals & recipes** | `add_recipe`, `get_recipes`, `create_recipe`, `get_meal_categories`, `get_meal_sittings` |
+| **Photos & albums** | `get_messages`, `update_message_caption`, `delete_message`, `get_albums`, `create_album`, `delete_album` |
+| **Lists** | `create_list`, `update_list`, `delete_list`, `move_list_items_to_section` |
+| **Chores** | `create_chores`, `search_chores`, `get_task_notification_settings`, `update_task_notification_settings` |
+| **Rewards & points** | `redeem_reward`, `award_points`, `deduct_points`, `create_rewards`, `delete_reward`, `unredeem_reward` |
+| **Calendars** | `search_calendar_events`, `get_source_calendars`, `update_source_calendar`, `delete_source_calendar`, `get_calendar_accounts`, `add_webcal`, `get_event_notification_settings`, `update_event_notification_settings` |
+| **Profiles & household** | `create_category`, `update_category`, `delete_category`, `get_household_config`, `update_household_config`, `get_frame_users`, `rename_frame` |
+| **Account & utilities** | `get_calendar_frames`, `get_photo_frames`, `get_plus_access`, `get_activities`, `get_colors`, `get_avatars`, `update_user`, `update_user_profile`, `set_push_notifications`, `set_marketing_emails`, `get_reminder_profile`, `update_reminder_profile` |
 
 ## Up for Grabs chores
 
