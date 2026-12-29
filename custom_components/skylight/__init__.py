@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -18,7 +19,7 @@ from pyskylight import Skylight, SkylightAuth, Token
 from .auth import DEVICE_NAME, token_from_dict, token_to_dict
 from .const import CONF_DEVICE_FINGERPRINT, CONF_FRAMES, CONF_TOKEN, DOMAIN
 from .coordinator import SkylightConfigEntry, SkylightDataUpdateCoordinator
-from .frontend import async_register_card, async_remove_resources
+from .frontend import async_register_card, async_remove_resources, async_unregister_card
 
 PLATFORMS: list[Platform] = [
     Platform.CALENDAR,
@@ -179,7 +180,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: SkylightConfigEntry) ->
     """Unload a config entry."""
     # The aiohttp session belongs to Home Assistant, so there is nothing of ours
     # to close here; the client and coordinator go out of scope with the entry.
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok and not any(
+        other.state is ConfigEntryState.LOADED
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ):
+        await async_unregister_card(hass)
+    return unload_ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: SkylightConfigEntry) -> None:
