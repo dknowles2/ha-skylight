@@ -222,3 +222,107 @@ delete_album:
       example: "42"
       selector:
         text:
+
+create_list:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    label:
+      required: true
+      example: Costco
+      selector:
+        text:
+    kind:
+      required: true
+      example: shopping
+      selector:
+        select:
+          options:
+            - shopping
+            - to_do
+    color:
+      required: true
+      example: "#00526D"
+      selector:
+        text:
+    default_grocery_list:
+      required: false
+      selector:
+        boolean:
+    hide_on_device:
+      required: false
+      selector:
+        boolean:
+
+update_list:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    list_id:
+      required: true
+      example: "7248050"
+      selector:
+        text:
+    label:
+      required: false
+      example: Weekly Groceries
+      selector:
+        text:
+    color:
+      required: false
+      example: "#00526D"
+      selector:
+        text:
+    default_grocery_list:
+      required: false
+      selector:
+        boolean:
+    hide_on_device:
+      required: false
+      selector:
+        boolean:
+
+delete_list:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    list_id:
+      required: true
+      example: "7248050"
+      selector:
+        text:
+
+move_list_items_to_section:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: skylight
+    list_id:
+      required: true
+      example: "7248050"
+      selector:
+        text:
+    item_ids:
+      required: true
+      example:
+        - "101"
+        - "103"
+      selector:
+        object:
+    section:
+      required: false
+      default: ""
+      example: Produce
+      selector:
+        text:

@@ -107,6 +107,7 @@ def _to_todo_item(item: ListItem) -> TodoItem:
         uid=item.id,
         summary=item.label or "",
         status=STATUS_TO_HA.get(item.status or "", TodoItemStatus.NEEDS_ACTION),
+        description=item.section or None,
     )
 
 
@@ -118,6 +119,7 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
         | TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
         | TodoListEntityFeature.MOVE_TODO_ITEM
+        | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
     )
 
     def __init__(
@@ -131,8 +133,15 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
         self._list_id = list_id
         self._attr_unique_id = f"{frame_id}_{list_id}"
         # Lists are named by the user, so the name is data rather than a
-        # translatable string.
-        self._attr_name = self._skylight_list.label
+        # translatable string; remembered so an unavailable list keeps its name.
+        self._last_name = self._skylight_list.label
+
+    @property
+    def name(self) -> str | None:
+        """Return the list's live label, keeping the last known name while unavailable."""
+        if self.available:
+            self._last_name = self._skylight_list.label
+        return self._last_name
 
     @property
     def _skylight_list(self) -> SkylightList:
@@ -144,6 +153,21 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
         return super().available and self._list_id in self.frame_data.lists_by_id
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return list metadata including configured sections."""
+        if not self.available:
+            return None
+        skylight_list = self._skylight_list
+        return {
+            "list_id": skylight_list.id,
+            "kind": skylight_list.kind,
+            "color": skylight_list.color,
+            "default_grocery_list": skylight_list.default_grocery_list,
+            "hide_on_device": skylight_list.hide_on_device,
+            "sections": skylight_list.sections,
+        }
+
+    @property
     def todo_items(self) -> list[TodoItem] | None:
         """Return the items on this list."""
         if not self.available:
@@ -151,16 +175,22 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
         return [_to_todo_item(item) for item in self._skylight_list.items]
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
-        """Add an item to the list."""
+        """Add an item to the list, placing it in a section if description is set."""
+        section = item.description.strip() if item.description else None
         await self.async_write(
             "create_item_failed",
             self.coordinator.client.create_list_item(
-                self._frame_id, self._list_id, item.summary or ""
+                self._frame_id,
+                self._list_id,
+                item.summary or "",
+                section=section or None,
             ),
         )
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
-        """Rename an item or check it off."""
+        """Rename an item, check it off, or move it to a section."""
+        uid = item.uid or ""
+        existing = next((i for i in self._skylight_list.items if i.id == uid), None)
         fields: dict[str, str] = {}
         if item.summary is not None:
             fields["label"] = item.summary
@@ -170,24 +200,46 @@ class SkylightTodoListEntity(SkylightEntity, TodoListEntity):
                 if item.status == TodoItemStatus.COMPLETED
                 else ListItemStatus.PENDING
             )
-        await self.async_write(
-            "update_item_failed",
-            self.coordinator.client.update_list_item(
-                self._frame_id, self._list_id, item.uid or "", **fields
-            ),
-        )
+        if fields:
+            await self.async_write(
+                "update_item_failed",
+                self.coordinator.client.update_list_item(
+                    self._frame_id, self._list_id, uid, **fields
+                ),
+            )
+        if existing is None:
+            return
+        current_status = STATUS_TO_HA.get(existing.status or "", TodoItemStatus.NEEDS_ACTION)
+        status_changed = item.status is not None and item.status != current_status
+        # Home Assistant's UI sends an emptied description as None; voice-intent
+        # completion sends a bare item (status change + description=None) and
+        # must not wipe the item's section.
+        if item.description is None and (status_changed or item.status is None):
+            return
+        new_section = (item.description or "").strip()
+        current_section = (existing.section or "").strip()
+        if new_section != current_section:
+            await self.async_write(
+                "move_list_items_to_section_failed",
+                self.coordinator.client.move_list_items_to_section(
+                    self._frame_id, self._list_id, [uid], new_section
+                ),
+            )
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
-        """Delete items from the list.
-
-        Deleted one at a time rather than through the bulk endpoint: the
-        single-item delete is the one verified against the live API.
-        """
-        for uid in uids:
+        """Delete one or more items from the list."""
+        if not uids:
+            return
+        if len(uids) == 1:
             await self.async_write(
                 "delete_item_failed",
-                self.coordinator.client.delete_list_item(self._frame_id, self._list_id, uid),
+                self.coordinator.client.delete_list_item(self._frame_id, self._list_id, uids[0]),
             )
+            return
+        await self.async_write(
+            "delete_item_failed",
+            self.coordinator.client.delete_list_items(self._frame_id, self._list_id, uids),
+        )
 
     async def async_get_recipes(self) -> ServiceResponse:
         """Return the frame's recipes."""

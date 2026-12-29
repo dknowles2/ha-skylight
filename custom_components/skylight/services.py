@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
@@ -14,33 +14,46 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util.json import JsonValueType
+from pyskylight.models import ListKind, SkylightList
 
 from .const import (
     ATTR_ALBUM_ID,
     ATTR_CAPTION,
+    ATTR_COLOR,
     ATTR_DATE_MAX,
     ATTR_DATE_MIN,
+    ATTR_DEFAULT_GROCERY_LIST,
     ATTR_DESCRIPTION,
     ATTR_DEVICE_ID,
     ATTR_DRAFT,
+    ATTR_HIDE_ON_DEVICE,
+    ATTR_ITEM_IDS,
+    ATTR_KIND,
+    ATTR_LABEL,
+    ATTR_LIST_ID,
     ATTR_MEAL_CATEGORY,
     ATTR_MESSAGE_ID,
     ATTR_NAME,
     ATTR_PAGE,
+    ATTR_SECTION,
     ATTR_SUMMARY,
     ATTR_TITLE,
     DOMAIN,
     SERVICE_CREATE_ALBUM,
+    SERVICE_CREATE_LIST,
     SERVICE_CREATE_RECIPE,
     SERVICE_DELETE_ALBUM,
     SERVICE_DELETE_DEVICE,
+    SERVICE_DELETE_LIST,
     SERVICE_DELETE_MESSAGE,
     SERVICE_GET_ALBUMS,
     SERVICE_GET_COUNTDOWNS,
     SERVICE_GET_MEAL_CATEGORIES,
     SERVICE_GET_MEAL_SITTINGS,
     SERVICE_GET_MESSAGES,
+    SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
     SERVICE_RENAME_DEVICE,
+    SERVICE_UPDATE_LIST,
     SERVICE_UPDATE_MESSAGE_CAPTION,
 )
 from .coordinator import (
@@ -124,6 +137,46 @@ _DELETE_ALBUM_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DEVICE_ID): cv.string,
         probatio.Required(ATTR_ALBUM_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_CREATE_LIST_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_LABEL): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_KIND): probatio.In([ListKind.SHOPPING, ListKind.TODO]),
+        probatio.Required(ATTR_COLOR): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_DEFAULT_GROCERY_LIST): cv.boolean,
+        probatio.Optional(ATTR_HIDE_ON_DEVICE): cv.boolean,
+    }
+)
+
+_UPDATE_LIST_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_LIST_ID): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional(ATTR_LABEL): cv.string,
+        probatio.Optional(ATTR_COLOR): cv.string,
+        probatio.Optional(ATTR_DEFAULT_GROCERY_LIST): cv.boolean,
+        probatio.Optional(ATTR_HIDE_ON_DEVICE): cv.boolean,
+    }
+)
+
+_DELETE_LIST_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_LIST_ID): probatio.All(cv.string, probatio.Length(min=1)),
+    }
+)
+
+_MOVE_LIST_ITEMS_TO_SECTION_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_LIST_ID): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Required(ATTR_ITEM_IDS): probatio.All(
+            cv.ensure_list, [cv.string], probatio.Length(min=1)
+        ),
+        probatio.Optional(ATTR_SECTION, default=""): cv.string,
     }
 )
 
@@ -574,155 +627,331 @@ async def _async_handle_delete_album(hass: HomeAssistant, call: ServiceCall) -> 
     await coordinator.async_request_refresh()
 
 
+def _serialize_list(skylight_list: SkylightList) -> dict[str, JsonValueType]:
+    """Serialize a SkylightList for an action response."""
+    return {
+        "id": skylight_list.id,
+        "label": skylight_list.label or "",
+        "kind": skylight_list.kind,
+        "color": skylight_list.color,
+        "default_grocery_list": skylight_list.default_grocery_list,
+        "hide_on_device": skylight_list.hide_on_device,
+    }
+
+
+async def _async_handle_create_list(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Create a grocery or to-do list on a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    label: str = call.data[ATTR_LABEL].strip()
+    if not label:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_list_label",
+        )
+    color: str = call.data[ATTR_COLOR].strip()
+    if not color:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_list_color",
+        )
+    kind: str = call.data[ATTR_KIND]
+    attrs: dict[str, Any] = {}
+    if ATTR_DEFAULT_GROCERY_LIST in call.data:
+        attrs["default_grocery_list"] = call.data[ATTR_DEFAULT_GROCERY_LIST]
+    if ATTR_HIDE_ON_DEVICE in call.data:
+        attrs["hide_on_device"] = call.data[ATTR_HIDE_ON_DEVICE]
+
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    created = await _async_call(
+        "create_list_failed",
+        coordinator.client.create_list(frame_id, label, kind, color, **attrs),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        deduped = [
+            replace(existing, default_grocery_list=False)
+            if created.default_grocery_list
+            else existing
+            for existing in frame_data.lists
+            if existing.id != created.id
+        ]
+        data[frame_id] = replace(frame_data, lists=[*deduped, created])
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"list": _serialize_list(created)}
+
+
+async def _async_handle_update_list(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Update properties of an existing Skylight list."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    list_id: str = call.data[ATTR_LIST_ID].strip()
+    if not list_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_list_id",
+        )
+    attrs: dict[str, Any] = {}
+    if ATTR_LABEL in call.data:
+        label = call.data[ATTR_LABEL].strip()
+        if not label:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="empty_list_label",
+            )
+        attrs["label"] = label
+    if ATTR_COLOR in call.data:
+        color = call.data[ATTR_COLOR].strip()
+        if not color:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="empty_list_color",
+            )
+        attrs["color"] = color
+    if ATTR_DEFAULT_GROCERY_LIST in call.data:
+        attrs["default_grocery_list"] = call.data[ATTR_DEFAULT_GROCERY_LIST]
+    if ATTR_HIDE_ON_DEVICE in call.data:
+        attrs["hide_on_device"] = call.data[ATTR_HIDE_ON_DEVICE]
+    if not attrs:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="no_fields_to_update",
+        )
+
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    updated = await _async_call(
+        "update_list_failed",
+        coordinator.client.update_list(frame_id, list_id, **attrs),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        data[frame_id] = replace(
+            frame_data,
+            lists=[
+                replace(updated, items=existing.items, sections=existing.sections)
+                if existing.id == updated.id
+                else (
+                    replace(existing, default_grocery_list=False)
+                    if updated.default_grocery_list
+                    else existing
+                )
+                for existing in frame_data.lists
+            ],
+        )
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+    if not call.return_response:
+        return None
+    return {"list": _serialize_list(updated)}
+
+
+async def _async_handle_delete_list(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Delete a list from a Skylight frame."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    list_id: str = call.data[ATTR_LIST_ID].strip()
+    if not list_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_list_id",
+        )
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "delete_list_failed",
+        coordinator.client.delete_list(frame_id, list_id),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        data = dict(coordinator.data)
+        data[frame_id] = replace(
+            frame_data,
+            lists=[existing for existing in frame_data.lists if existing.id != list_id],
+        )
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
+async def _async_handle_move_list_items_to_section(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Move one or more items on a Skylight list into a section."""
+    device_id: str = call.data[ATTR_DEVICE_ID]
+    list_id: str = call.data[ATTR_LIST_ID].strip()
+    if not list_id:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="empty_list_id",
+        )
+    raw_item_ids: list[str] = call.data[ATTR_ITEM_IDS]
+    item_ids: list[str] = []
+    seen_ids: set[str] = set()
+    for raw_id in raw_item_ids:
+        stripped = raw_id.strip()
+        if not stripped:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="empty_item_ids",
+            )
+        if stripped not in seen_ids:
+            seen_ids.add(stripped)
+            item_ids.append(stripped)
+    section: str = call.data[ATTR_SECTION].strip()
+    coordinator, frame_id = _resolve_frame(hass, device_id)
+    await _async_call(
+        "move_list_items_to_section_failed",
+        coordinator.client.move_list_items_to_section(frame_id, list_id, item_ids, section),
+    )
+    frame_data = coordinator.data.get(frame_id)
+    if frame_data is not None:
+        moved = set(item_ids)
+        data = dict(coordinator.data)
+        data[frame_id] = replace(
+            frame_data,
+            lists=[
+                replace(
+                    existing,
+                    items=[
+                        replace(item, section=section or None) if item.id in moved else item
+                        for item in existing.items
+                    ],
+                )
+                if existing.id == list_id
+                else existing
+                for existing in frame_data.lists
+            ],
+        )
+        coordinator.async_set_updated_data(data)
+    await coordinator.async_request_refresh()
+
+
+_SERVICE_SPECS: tuple[
+    tuple[
+        str,
+        Callable[[HomeAssistant, ServiceCall], Coroutine[Any, Any, ServiceResponse | None]],
+        probatio.Schema,
+        SupportsResponse,
+    ],
+    ...,
+] = (
+    (
+        SERVICE_RENAME_DEVICE,
+        _async_handle_rename_device,
+        _RENAME_DEVICE_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_DELETE_DEVICE,
+        _async_handle_delete_device,
+        _DELETE_DEVICE_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_GET_COUNTDOWNS,
+        _async_handle_get_countdowns,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_MEAL_CATEGORIES,
+        _async_handle_get_meal_categories,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_GET_MEAL_SITTINGS,
+        _async_handle_get_meal_sittings,
+        _GET_MEAL_SITTINGS_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_CREATE_RECIPE,
+        _async_handle_create_recipe,
+        _CREATE_RECIPE_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_GET_MESSAGES,
+        _async_handle_get_messages,
+        _GET_MESSAGES_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_UPDATE_MESSAGE_CAPTION,
+        _async_handle_update_message_caption,
+        _UPDATE_MESSAGE_CAPTION_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_DELETE_MESSAGE,
+        _async_handle_delete_message,
+        _DELETE_MESSAGE_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_GET_ALBUMS,
+        _async_handle_get_albums,
+        _FRAME_DEVICE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    (
+        SERVICE_CREATE_ALBUM,
+        _async_handle_create_album,
+        _CREATE_ALBUM_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_DELETE_ALBUM,
+        _async_handle_delete_album,
+        _DELETE_ALBUM_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_CREATE_LIST,
+        _async_handle_create_list,
+        _CREATE_LIST_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_UPDATE_LIST,
+        _async_handle_update_list,
+        _UPDATE_LIST_SCHEMA,
+        SupportsResponse.OPTIONAL,
+    ),
+    (
+        SERVICE_DELETE_LIST,
+        _async_handle_delete_list,
+        _DELETE_LIST_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+    (
+        SERVICE_MOVE_LIST_ITEMS_TO_SECTION,
+        _async_handle_move_list_items_to_section,
+        _MOVE_LIST_ITEMS_TO_SECTION_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+)
+
+
+def _make_handler(
+    hass: HomeAssistant,
+    handler: Callable[[HomeAssistant, ServiceCall], Coroutine[Any, Any, ServiceResponse | None]],
+) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse | None]]:
+    """Bind `hass` to a domain service handler."""
+
+    async def _wrapped(call: ServiceCall) -> ServiceResponse | None:
+        return await handler(hass, call)
+
+    return _wrapped
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Register domain-level Skylight actions once."""
-    if not hass.services.has_service(DOMAIN, SERVICE_RENAME_DEVICE):
-
-        async def _rename_device(call: ServiceCall) -> None:
-            await _async_handle_rename_device(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_RENAME_DEVICE,
-            _rename_device,
-            schema=_RENAME_DEVICE_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_DEVICE):
-
-        async def _delete_device(call: ServiceCall) -> None:
-            await _async_handle_delete_device(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_DELETE_DEVICE,
-            _delete_device,
-            schema=_DELETE_DEVICE_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_COUNTDOWNS):
-
-        async def _get_countdowns(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_get_countdowns(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_COUNTDOWNS,
-            _get_countdowns,
-            schema=_FRAME_DEVICE_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_MEAL_CATEGORIES):
-
-        async def _get_meal_categories(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_get_meal_categories(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_MEAL_CATEGORIES,
-            _get_meal_categories,
-            schema=_FRAME_DEVICE_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_MEAL_SITTINGS):
-
-        async def _get_meal_sittings(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_get_meal_sittings(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_MEAL_SITTINGS,
-            _get_meal_sittings,
-            schema=_GET_MEAL_SITTINGS_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CREATE_RECIPE):
-
-        async def _create_recipe(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_create_recipe(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_CREATE_RECIPE,
-            _create_recipe,
-            schema=_CREATE_RECIPE_SCHEMA,
-            supports_response=SupportsResponse.OPTIONAL,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_MESSAGES):
-
-        async def _get_messages(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_get_messages(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_MESSAGES,
-            _get_messages,
-            schema=_GET_MESSAGES_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_UPDATE_MESSAGE_CAPTION):
-
-        async def _update_message_caption(call: ServiceCall) -> None:
-            await _async_handle_update_message_caption(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_UPDATE_MESSAGE_CAPTION,
-            _update_message_caption,
-            schema=_UPDATE_MESSAGE_CAPTION_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_MESSAGE):
-
-        async def _delete_message(call: ServiceCall) -> None:
-            await _async_handle_delete_message(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_DELETE_MESSAGE,
-            _delete_message,
-            schema=_DELETE_MESSAGE_SCHEMA,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_GET_ALBUMS):
-
-        async def _get_albums(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_get_albums(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_GET_ALBUMS,
-            _get_albums,
-            schema=_FRAME_DEVICE_SCHEMA,
-            supports_response=SupportsResponse.ONLY,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_CREATE_ALBUM):
-
-        async def _create_album(call: ServiceCall) -> ServiceResponse:
-            return await _async_handle_create_album(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_CREATE_ALBUM,
-            _create_album,
-            schema=_CREATE_ALBUM_SCHEMA,
-            supports_response=SupportsResponse.OPTIONAL,
-        )
-
-    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_ALBUM):
-
-        async def _delete_album(call: ServiceCall) -> None:
-            await _async_handle_delete_album(hass, call)
-
-        hass.services.async_register(
-            DOMAIN,
-            SERVICE_DELETE_ALBUM,
-            _delete_album,
-            schema=_DELETE_ALBUM_SCHEMA,
-        )
+    for name, handler, schema, supports_response in _SERVICE_SPECS:
+        if not hass.services.has_service(DOMAIN, name):
+            hass.services.async_register(
+                DOMAIN,
+                name,
+                _make_handler(hass, handler),
+                schema=schema,
+                supports_response=supports_response,
+            )

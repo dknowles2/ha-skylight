@@ -354,6 +354,33 @@
     },
     "delete_album_failed": {
       "message": "Could not delete the Skylight album: {error}"
+    },
+    "empty_list_label": {
+      "message": "The list name cannot be blank."
+    },
+    "empty_list_color": {
+      "message": "The list color cannot be blank."
+    },
+    "empty_list_id": {
+      "message": "The list id cannot be blank."
+    },
+    "empty_item_ids": {
+      "message": "At least one list item id must be provided."
+    },
+    "no_fields_to_update": {
+      "message": "Provide at least one field to update."
+    },
+    "create_list_failed": {
+      "message": "Could not create the Skylight list: {error}"
+    },
+    "update_list_failed": {
+      "message": "Could not update the Skylight list: {error}"
+    },
+    "delete_list_failed": {
+      "message": "Could not delete the Skylight list: {error}"
+    },
+    "move_list_items_to_section_failed": {
+      "message": "Could not move the Skylight list items to the section: {error}"
     }
   },
   "options": {
@@ -590,6 +617,102 @@
         "album_id": {
           "name": "Album ID",
           "description": "The id of the album to delete."
+        }
+      }
+    },
+    "create_list": {
+      "name": "Create list",
+      "description": "Creates a new grocery or to-do list on a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "label": {
+          "name": "Name",
+          "description": "The display name of the list."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Whether the list is a shopping list or a to-do list."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Hex color accepted by Skylight (e.g. #00526D)."
+        },
+        "default_grocery_list": {
+          "name": "Default grocery list",
+          "description": "Whether recipe ingredients should be added to this list."
+        },
+        "hide_on_device": {
+          "name": "Hide on display",
+          "description": "Whether to hide this list on the physical display."
+        }
+      }
+    },
+    "update_list": {
+      "name": "Update list",
+      "description": "Updates settings on an existing Skylight list.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "list_id": {
+          "name": "List ID",
+          "description": "The id of the list to update."
+        },
+        "label": {
+          "name": "Name",
+          "description": "New display name for the list."
+        },
+        "color": {
+          "name": "Color",
+          "description": "New hex color accepted by Skylight."
+        },
+        "default_grocery_list": {
+          "name": "Default grocery list",
+          "description": "Whether recipe ingredients should be added to this list."
+        },
+        "hide_on_device": {
+          "name": "Hide on display",
+          "description": "Whether to hide this list on the physical display."
+        }
+      }
+    },
+    "delete_list": {
+      "name": "Delete list",
+      "description": "Deletes a grocery or to-do list from a Skylight frame.",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "list_id": {
+          "name": "List ID",
+          "description": "The id of the list to delete."
+        }
+      }
+    },
+    "move_list_items_to_section": {
+      "name": "Move list items to section",
+      "description": "Moves one or more items on a Skylight list into a section (or clears the section if blank).",
+      "fields": {
+        "device_id": {
+          "name": "Frame",
+          "description": "The Skylight frame (or a display belonging to it)."
+        },
+        "list_id": {
+          "name": "List ID",
+          "description": "The id of the list containing the items."
+        },
+        "item_ids": {
+          "name": "Item IDs",
+          "description": "List of item ids to move."
+        },
+        "section": {
+          "name": "Section",
+          "description": "Target section name (leave blank to clear)."
         }
       }
     }

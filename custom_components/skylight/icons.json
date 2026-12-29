@@ -155,6 +155,10 @@
     "delete_message": "mdi:image-remove",
     "get_albums": "mdi:image-album",
     "create_album": "mdi:folder-plus-outline",
-    "delete_album": "mdi:folder-remove-outline"
+    "delete_album": "mdi:folder-remove-outline",
+    "create_list": "mdi:playlist-plus",
+    "update_list": "mdi:playlist-edit",
+    "delete_list": "mdi:playlist-remove",
+    "move_list_items_to_section": "mdi:format-list-group"
   }
 }

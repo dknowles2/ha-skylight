@@ -62,6 +62,20 @@ ATTR_CAPTION: Final = "caption"
 ATTR_ALBUM_ID: Final = "album_id"
 ATTR_TITLE: Final = "title"
 
+# List management and section actions.
+SERVICE_CREATE_LIST: Final = "create_list"
+SERVICE_UPDATE_LIST: Final = "update_list"
+SERVICE_DELETE_LIST: Final = "delete_list"
+SERVICE_MOVE_LIST_ITEMS_TO_SECTION: Final = "move_list_items_to_section"
+ATTR_LIST_ID: Final = "list_id"
+ATTR_LABEL: Final = "label"
+ATTR_KIND: Final = "kind"
+ATTR_COLOR: Final = "color"
+ATTR_DEFAULT_GROCERY_LIST: Final = "default_grocery_list"
+ATTR_HIDE_ON_DEVICE: Final = "hide_on_device"
+ATTR_ITEM_IDS: Final = "item_ids"
+ATTR_SECTION: Final = "section"
+
 # The ingredients do not exist when the call returns: Skylight parses them
 # server-side and the items appear a few seconds later — about ten, measured.
 # So the usual write-then-refresh shows an unchanged list, and a second refresh
